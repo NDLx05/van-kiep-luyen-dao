@@ -1,0 +1,16 @@
+# Raw sprite sheets (chỉ dùng khi cắt frame offline, bỏ qua để bản Web tải cực nhanh ~1.5MB)
+assets/sheets_raw/
+
+# File script kiểm thử tự động & ảnh chụp nghiệm thu tạm
+e2e_*.py
+screen_*.png
+scratch/
+*.log
+
+# Cache Python / Hệ điều hành / IDE
+__pycache__/
+*.py[cod]
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#14100d" />
+  <title>Vạn Kiếp Luyện Đạo — Chibi 8-Bit Tu Tiên ARPG</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="game-wrapper">
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- HUD TRÊN TRÁI: Chân dung 8-bit + Cảnh giới + Thọ Nguyên + HP/Qi + Đột Phá / Độ Kiếp -->
+    <div id="hud-top-left" class="pixel-panel hud-el">
+      <div class="portrait-frame">
+        <canvas id="portraitCanvas" width="72" height="72"></canvas>
+        <div id="stage-badge">Thanh Niên</div>
+      </div>
+      <div class="stats-col">
+        <div class="title-row">
+          <span id="realm-name">Luyện Khí</span>
+          <span id="lifespan-text" title="Thọ Nguyên còn lại">Thọ: 60 năm</span>
+        </div>
+        <div class="bar-row">
+          <span class="lbl">HP</span>
+          <div class="bar-track"><div id="hp-fill" class="bar-fill hp"></div></div>
+          <span id="hp-val" class="num">100/100</span>
+        </div>
+        <div class="bar-row">
+          <span class="lbl">KHÍ</span>
+          <div class="bar-track"><div id="qi-fill" class="bar-fill qi"></div></div>
+          <span id="qi-val" class="num">60/60</span>
+        </div>
+        <div class="bar-row">
+          <span class="lbl">TU VI</span>
+          <div class="bar-track"><div id="exp-fill" class="bar-fill exp"></div></div>
+          <span id="exp-val" class="num">0/100</span>
+        </div>
+        <div class="btn-row">
+          <button id="btn-breakthrough" class="px-btn disabled" disabled>✦ Đột Phá (B)</button>
+          <button id="btn-meditate" class="px-btn small" title="Tọa Thiền hồi nhanh Linh Lực (M)">🧘 Thiền (M)</button>
+          <button id="btn-reincarnate" class="px-btn danger" title="Tọa hóa để lại Cổ Mộ cho kiếp sau">☠ Tọa Hóa</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- HUD TRÊN GIỮA: Vùng Địa Thế, Bản Mệnh Pháp Bảo (Click chọn Ô Rèn Tẩy) & Nhịp Tam Thức -->
+    <div id="hud-top-center" class="pixel-panel hud-el">
+      <div class="top-center-head">
+        <span id="biome-banner">Rừng Cổ Thụ &amp; Đầm Lầy Độc</span>
+        <span id="combo-indicator" class="combo-pill" title="Chuỗi Tam Thức Liên Hoàn (Nhịp 3 +35% ST)">Tam Thức: ○○○</span>
+      </div>
+      <div class="artifact-row">
+        <img id="sword-icon" class="sword-hud-icon hidden" alt="Kiếm" src="assets/props/sword_wood.png" />
+        <span class="art-name" id="artifact-name">Phôi Kiếm Sắt Thô</span>
+        <div class="elem-slots" id="elem-slots" title="Click vào Ô 1 / 2 / 3 để chỉ định Ô muốn Rèn Tẩy lần tới">
+          <span class="eslot empty" data-slot="0">Ô 1</span>
+          <span class="eslot locked" data-slot="1">🔒KĐ</span>
+          <span class="eslot locked" data-slot="2">🔒NA</span>
+        </div>
+      </div>
+      <div id="resonance-text" class="resonance-tag">Tới Tâm Vùng bấm [R] đúc nguyên tố Pháp Bảo</div>
+    </div>
+
+    <!-- THANH MÁU BOSS TÂM MA / ĐỘ KIẾP / THỦ LĨNH ĐẦU ĐÀN -->
+    <div id="boss-hud" class="pixel-panel hidden">
+      <div class="boss-head">
+        <span id="boss-hud-name">⚔ TÂM MA</span>
+        <span id="boss-hud-sub">Bản Sao Pháp Bảo</span>
+      </div>
+      <div class="boss-bar-track">
+        <div id="boss-hp-fill" class="boss-bar-fill"></div>
+      </div>
+    </div>
+
+    <!-- HUD TRÊN PHẢI: Mini-Map 4 Vùng, Hành Trang & Nút Âm Thanh / Tạm Dừng -->
+    <div id="hud-top-right" class="pixel-panel hud-el">
+      <div class="panel-head">
+        <span id="slot-badge-hud">Khe #1</span>
+        <div class="top-sys-btns">
+          <span id="life-counter">Kiếp #1</span>
+          <button id="btn-mute-hud" class="icon-btn mute-toggle" title="Bật/Tắt Âm Thanh 8-Bit">🔊</button>
+          <button id="btn-pause-hud" class="icon-btn" title="Tạm Dừng / Khắc Chế / Đạo Quả (ESC)"><span class="pc-lbl">⏸ ESC</span><span class="touch-lbl">☰</span></button>
+        </div>
+      </div>
+      <canvas id="minimapCanvas" width="196" height="120"></canvas>
+      <div class="loot-counts">
+        <span class="c-high">★ Thượng: <b id="cnt-high">0</b></span>
+        <span class="c-norm">• Trung: <b id="cnt-norm">0</b></span>
+        <span class="c-dmg">✖ Hỏng: <b id="cnt-dmg">0</b></span>
+      </div>
+      <div class="loot-counts sub-mats">
+        <span class="c-herb">🌿 Thảo: <b id="cnt-herb">0</b></span>
+        <span class="c-ore">💎 Quặng: <b id="cnt-ore">0</b></span>
+        <span class="c-dao">☯ Đạo: <b id="cnt-ngodao">0</b></span>
+      </div>
+      <div id="loot-log"></div>
+    </div>
+
+    <!-- HUD DƯỚI GIỮA: 3 Thế Đánh + Chuột Phải + [V] Vạn Kiếm + Trận Kỳ + Lò Rèn + Lướt + ESC -->
+    <div id="hud-bottom" class="pixel-panel hud-el">
+      <div class="skill-bar">
+        <div class="skill-slot active" data-stance="slash" id="slot-slash">
+          <kbd>J / 1</kbd>
+          <div class="sk-title">CẮT</div>
+          <div class="sk-sub">Quét 120°</div>
+        </div>
+        <div class="skill-slot" data-stance="thrust" id="slot-thrust">
+          <kbd>K / 2</kbd>
+          <div class="sk-title">ĐÂM</div>
+          <div class="sk-sub">Xuyên lõi</div>
+        </div>
+        <div class="skill-slot" data-stance="slam" id="slot-slam">
+          <kbd>L / 3</kbd>
+          <div class="sk-title">ĐẬP</div>
+          <div class="sk-sub">Phá giáp</div>
+        </div>
+        <div class="skill-slot artifact-skill-slot" id="slot-skill" title="Chuột Phải: Tuyệt Kỹ Pháp Bảo / Hợp Bích 2 Hệ (25 Khí, Hồi 4s)">
+          <kbd>Chuột Phải</kbd>
+          <div class="sk-title" id="skill-title">Chân Khí</div>
+          <div class="sk-sub" id="skill-cd">25 Khí • Sẵn sàng</div>
+        </div>
+        <div class="skill-slot ultimate-slot hidden" id="slot-ultimate" title="Phím V: Đại Chiêu Nguyên Anh — Vạn Kiếm Quy Tông (50 Khí, Hồi 18s)">
+          <kbd>V</kbd>
+          <div class="sk-title">Vạn Kiếm</div>
+          <div class="sk-sub" id="ult-cd">50 Khí • Sẵn sàng</div>
+        </div>
+        <div class="skill-slot" id="slot-flag" title="Q: Đổi cờ | E: Cắm cờ | Z: Thu hồi cờ hoàn 50% Khí">
+          <kbd>E/Q/Z</kbd>
+          <div class="sk-title" id="flag-label">Độc Mộc Kỳ</div>
+          <div class="sk-sub" id="flag-count">Cờ: 0/12</div>
+        </div>
+        <div class="skill-slot" id="slot-forge" title="Tới Tâm Vùng bấm R dựng Lò (tốn 1 NL vùng / Quặng / Thảo), F Áp Hỏa">
+          <kbd>R / F</kbd>
+          <div class="sk-title">Luyện Khí</div>
+          <div class="sk-sub" id="forge-status">Cần 1 NL</div>
+        </div>
+        <div class="skill-slot" id="slot-dash" title="Lướt né đòn, Cắt thu chiêu & Lướt Phản Kích (+12 Khí + Tất Bạo)">
+          <kbd>SPACE</kbd>
+          <div class="sk-title">Lướt Né</div>
+          <div class="sk-sub" id="dash-cd">Sẵn sàng</div>
+        </div>
+        <div class="skill-slot" id="slot-alchemy" title="Tạm Dừng, Khắc Chế, Đạo Quả & Đan Lô (ESC)">
+          <kbd>ESC</kbd>
+          <div class="sk-title">Tạm Dừng</div>
+          <div class="sk-sub" id="elixir-total">Đan: 3 viên</div>
+        </div>
+      </div>
+      <div class="controls-bar">
+        <b>WASD/Shift:</b> Đi/Chạy | <b>Click Trái/JKL:</b> Tam Thức 4 hướng | <b>Chuột Phải:</b> Tuyệt Kỹ | <b>V:</b> Vạn Kiếm |
+        <b>SPACE:</b> Lướt Phản Kích | <b>Q/E/Z:</b> Đổi/Cắm/Thu Cờ | <b>R/F:</b> Lò/Áp Hỏa | <b>G:</b> Hái/Nhổ Sâm/Mộ | <b>ESC:</b> Menu
+      </div>
+    </div>
+
+    <!-- BỘ PHÍM ẢO CẢM ỨNG ĐA ĐIỂM (MOBILE TOUCH CONTROLS) -->
+    <div id="touch-controls" class="hidden" aria-label="Điều khiển cảm ứng">
+      <!-- Cụm Tay Trái: Virtual Joystick (>78% bán kính tự Chạy Nhanh) -->
+      <div id="touch-joystick-zone">
+        <div id="joystick-base">
+          <span class="joy-dir up">▲</span>
+          <span class="joy-dir down">▼</span>
+          <span class="joy-dir left">◀</span>
+          <span class="joy-dir right">▶</span>
+          <div class="joy-run-ring"></div>
+          <div id="joystick-stick"></div>
+          <div id="joystick-mode-tag" class="hidden"></div>
+        </div>
+      </div>
+
+      <!-- Cụm Tiện Ích Trận Pháp Gọn Gàng (Đổi Cờ Q • Cắm Cờ E • Thu Cờ Z) -->
+      <div id="touch-utility-bar">
+        <button type="button" class="tbtn tbtn-util" id="tbtn-flag-cycle" data-taction="flag_cycle" title="Đổi Trận Kỳ (Q)">🔄 Q</button>
+        <button type="button" class="tbtn tbtn-util tbtn-flag-main" id="tbtn-flag-plant" data-taction="flag_plant" title="Cắm Trận Kỳ (E)">
+          <span id="tbtn-flag-label">🚩 Mộc 0/12</span>
+        </button>
+        <button type="button" class="tbtn tbtn-util" id="tbtn-flag-recall" data-taction="flag_recall" title="Thu Hồi Cờ hoàn 50% Khí (Z)">↩ Z</button>
+      </div>
+
+      <!-- Nút Ngữ Cảnh Thông Minh ([R] Dựng Lò / [F] Áp Hỏa / [G] Hái-Nhổ Sâm-Mộ) -->
+      <button type="button" class="tbtn tbtn-context hidden" id="tbtn-context" data-taction="context">
+        <span class="tbtn-main" id="tbtn-context-title">⚗ [R] Dựng Lò</span>
+        <span class="tbtn-sub" id="tbtn-context-sub">Tâm Vùng</span>
+      </button>
+
+      <!-- Cụm Tay Phải: Vòng Cung Chiến Đấu 8-Bit -->
+      <div id="touch-combat-cluster">
+        <button type="button" class="tbtn tbtn-dash" id="tbtn-dash" data-taction="dash">
+          <span class="tbtn-main">💨 LƯỚT</span>
+          <span class="tbtn-sub" id="tbtn-dash-sub">Né / Hủy</span>
+        </button>
+        <button type="button" class="tbtn tbtn-atk stance-active" id="tbtn-slash" data-taction="slash">
+          <span class="tbtn-main">⚔ CẮT</span>
+          <span class="tbtn-sub">Quét 120°</span>
+        </button>
+        <button type="button" class="tbtn tbtn-atk" id="tbtn-thrust" data-taction="thrust">
+          <span class="tbtn-main">🗡 ĐÂM</span>
+          <span class="tbtn-sub">Xuyên lõi</span>
+        </button>
+        <button type="button" class="tbtn tbtn-atk" id="tbtn-slam" data-taction="slam">
+          <span class="tbtn-main">🔨 ĐẬP</span>
+          <span class="tbtn-sub">Phá giáp</span>
+        </button>
+        <button type="button" class="tbtn tbtn-skill" id="tbtn-skill" data-taction="skill">
+          <span class="tbtn-main" id="tbtn-skill-title">Chân Khí</span>
+          <span class="tbtn-sub" id="tbtn-skill-sub">25 Khí</span>
+        </button>
+        <button type="button" class="tbtn tbtn-ult hidden" id="tbtn-ult" data-taction="ultimate">
+          <span class="tbtn-main">🌟 VẠN KIẾM</span>
+          <span class="tbtn-sub" id="tbtn-ult-sub">50 Khí</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- MÀN HÌNH NHẮC XOAY NGANG (LANDSCAPE PROMPT TRÊN ĐIỆN THOẠI DỌC) -->
+    <div id="landscape-prompt" class="modal hidden">
+      <div class="modal-box landscape-box pixel-panel giay-do-sheet">
+        <div class="rotate-phone-icon" aria-hidden="true">📱 ↻</div>
+        <h2>XOAY NGANG ĐIỆN THOẠI</h2>
+        <p class="landscape-msg">
+          Hãy xoay ngang điện thoại để trải nghiệm <b>Vạn Kiếp Luyện Đạo</b> tốt nhất
+        </p>
+        <button type="button" id="btn-dismiss-portrait" class="px-btn small">Bỏ qua, chơi dọc →</button>
+      </div>
+    </div>
+
+    <!-- THÔNG BÁO NHANH SAVE/LOAD -->
+    <div id="save-toast" class="pixel-panel hidden">💾 Đã tự động lưu tiến trình!</div>
+
+    <!-- OVERLAY MINI-GAME ĐẢ THÔNG KINH MẠCH (Đồ Hình Nhâm - Đốc 5 Đại Huyệt) -->
+    <div id="meridian-modal" class="modal hidden">
+      <div class="modal-box pixel-panel giay-do-sheet">
+        <h2>✦ ĐẢ THÔNG KINH MẠCH ✦</h2>
+        <p class="modal-desc">
+          Bấm <b>SPACE</b> khi Chân Khí đi vào <b>Huyệt Vàng</b> (trúng <b>Tâm Hoàng Kim</b> chính giữa được <b>-22% Nhiệt &amp; +12 Khí</b>). Tránh <b>Nút Tắc Đỏ</b>!
+        </p>
+        <canvas id="meridianCanvas" width="440" height="215"></canvas>
+        <div class="meridian-status">
+          <span>Đại Huyệt khai thông: <b id="m-nodes">0/5</b></span>
+          <span>Nhiệt độ kinh mạch: <b id="m-heat">0%</b></span>
+        </div>
+        <div class="elixir-bar">
+          <button class="px-btn small elix-btn" id="elix-han">
+            <img src="assets/props/elixir_han.png" alt="" /> Hàn Tức (-35% Nhiệt) <b class="elix-cnt">x1</b>
+          </button>
+          <button class="px-btn small elix-btn" id="elix-luu">
+            <img src="assets/props/elixir_luu.png" alt="" /> Lưu Khí (Chậm 4s) <b class="elix-cnt">x1</b>
+          </button>
+          <button class="px-btn small elix-btn" id="elix-pha">
+            <img src="assets/props/elixir_pha.png" alt="" /> Phá Chướng (+1 Huyệt) <b class="elix-cnt">x1</b>
+          </button>
+          <button class="px-btn small elix-btn" id="elix-tho">
+            <img src="assets/props/elixir_tho.png" alt="" /> Dưỡng Thọ (+10 Năm) <b class="elix-cnt">x0</b>
+          </button>
+        </div>
+        <div class="modal-actions">
+          <button id="btn-pulse" class="px-btn primary">⚡ XUNG HUYỆT (SPACE)</button>
+          <button id="btn-cancel-meridian" class="px-btn danger">Thu Công (ESC)</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MENU PAUSE (ESC): 2 TAB GIẤY DÓ (TAB 1: KHẮC CHẾ 2 BƯỚC, PHÍM TẮT & ĐAN LÔ | TAB 2: ĐẠO QUẢ NGỘ ĐẠO & ĐỒ GIÁM) -->
+    <div id="pause-modal" class="modal hidden">
+      <div class="modal-box pause-box pixel-panel giay-do-sheet">
+        <div class="pause-header">
+          <div class="pause-title-wrap">
+            <h2>⏸ TẠM DỪNG TU LUYỆN (ESC)</h2>
+            <div class="pause-tabs">
+              <button class="tab-btn active" data-ptab="main" id="ptab-btn-main">⚔ Khắc Chế, Đan Lô &amp; Hệ Thống</button>
+              <button class="tab-btn" data-ptab="dao" id="ptab-btn-dao">☯ Đạo Quả Ngộ Đạo &amp; Đồ Giám</button>
+            </div>
+          </div>
+          <div class="pause-head-right">
+            <span id="pause-realm-tag">Khe #1 • Kiếp #1 • Luyện Khí</span>
+            <button type="button" id="btn-pause-close-top" class="px-btn primary small">▶ Tiếp Tục</button>
+          </div>
+        </div>
+
+        <!-- TAB 1: Bảng Khắc Chế 2 Bước + Phím Tắt + Đạo Trạng + Đan Lô + Âm Thanh / Lưu -->
+        <div id="pause-tab-main" class="pause-grid">
+          <div class="pause-col">
+            <div class="sub-box">
+              <h3>🐉 Bảng Khắc Chế 5 Yêu Thú (Chuỗi 2 Bước Bắt Buộc → ★ Thượng Phẩm)</h3>
+              <table class="counter-table" id="monster-counter-table">
+                <thead>
+                  <tr>
+                    <th>Yêu Thú</th>
+                    <th>Bước 1 (Mở Thế) → Bước 2 (Kết Liễu ★)</th>
+                    <th>Kỵ Đòn / Sinh Thái</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td class="mon-cell"><img src="assets/sprites/mon_spirit_ginseng.png" alt="" /> Linh Sâm</td>
+                    <td class="good-hit">B1: Trói/Băng → B2: [G] Nhổ / Đâm [K]</td>
+                    <td class="bad-hit">Kỵ Cắt [J] • Hút máu quái → Huyết Sâm Vương</td>
+                  </tr>
+                  <tr>
+                    <td class="mon-cell"><img src="assets/sprites/mon_stone_beetle.png" alt="" /> Bọ Đá Tuần Tra</td>
+                    <td class="good-hit">B1: Đập [L] nứt giáp → B2: Đâm [K] lõi</td>
+                    <td class="bad-hit">Đánh 1 thế đơn lẻ chỉ rớt Trung Phẩm</td>
+                  </tr>
+                  <tr>
+                    <td class="mon-cell"><img src="assets/sprites/mon_venom_centipede.png" alt="" /> Độc Ngô Công</td>
+                    <td class="good-hit">B1: Đập [L] mở vỏ → B2: Cắt [J]/Đâm [K]</td>
+                    <td class="bad-hit">Kỵ Đập [L] đòn cuối (dập nát túi độc)</td>
+                  </tr>
+                  <tr>
+                    <td class="mon-cell"><img src="assets/sprites/mon_frost_serpent.png" alt="" /> Hàn Băng Xà</td>
+                    <td class="good-hit">B1: Dụ tông đá Choáng/Cắt → B2: Đâm [K]</td>
+                    <td class="bad-hit">Kỵ Đập [L] • Phóng hụt vào đá tự Choáng 2s</td>
+                  </tr>
+                  <tr>
+                    <td class="mon-cell"><img src="assets/sprites/mon_fire_fox.png" alt="" /> Tam Vĩ Hỏa Hồ</td>
+                    <td class="good-hit">B1: Băng/Làm chậm → B2: Đâm [K] / Hỏa</td>
+                    <td class="bad-hit">Kỵ Đập [L] • Đâm=Da Lông ★, Hỏa=Yêu Đan ★</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="sub-box">
+              <h3>⌨ Phím Tắt Điều Khiển</h3>
+              <div class="keybind-grid">
+                <div><kbd>WASD</kbd> + <kbd>Shift</kbd> : Di chuyển / Chạy bộ</div>
+                <div><kbd>Click Trái</kbd> / <kbd>J K L</kbd> : Tam Thức Cắt/Đâm/Đập</div>
+                <div><kbd>Chuột Phải</kbd> : Tuyệt Kỹ Ô 1 / Hợp Bích 2 Hệ</div>
+                <div><kbd>V</kbd> : Đại Chiêu Vạn Kiếm (Nguyên Anh)</div>
+                <div><kbd>SPACE</kbd> : Lướt Né &amp; Lướt Phản Kích (+12 Khí)</div>
+                <div><kbd>Q</kbd> / <kbd>E</kbd> / <kbd>Z</kbd> : Đổi / Cắm / Thu Hồi Cờ</div>
+                <div><kbd>R</kbd> / <kbd>F</kbd> : Dựng Lò (Chọn Ô HUD) / Áp Hỏa</div>
+                <div><kbd>G</kbd> / <kbd>M</kbd> / <kbd>ESC</kbd> : Hái-Nhổ Sâm-Mộ / Thiền / Pause</div>
+              </div>
+            </div>
+
+            <div class="sub-box">
+              <h3>📜 Đạo Trạng, Thức Tỉnh &amp; Tàn Quyển Kế Thừa</h3>
+              <div id="pause-stats-detail" class="detail-lines"></div>
+            </div>
+          </div>
+
+          <div class="pause-col">
+            <div class="sub-box">
+              <h3>⚗ Đan Lô Dã Ngoại (Điều Chế Đan Đột Phá)</h3>
+              <div id="pause-mat-summary" class="mat-pill-bar"></div>
+              <div id="alchemy-list" class="alchemy-list"></div>
+            </div>
+
+            <div class="sub-box">
+              <h3>🎵 Âm Thanh Ngũ Cung 4 Vùng &amp; Khe Lưu Độc Lập</h3>
+              <div class="slider-row">
+                <label for="bgm-slider">Nhạc nền 4 vùng:</label>
+                <input type="range" id="bgm-slider" min="0" max="100" value="35" />
+              </div>
+              <div class="slider-row">
+                <label for="sfx-slider">Hiệu ứng chiến đấu:</label>
+                <input type="range" id="sfx-slider" min="0" max="100" value="55" />
+              </div>
+              <div class="save-btn-grid" style="margin-top:6px;">
+                <button id="btn-pause-mute" class="px-btn small">🔊 Âm Thanh: BẬT</button>
+                <button id="btn-save-now" class="px-btn small">💾 Lưu Vào Khe (F5)</button>
+                <button id="btn-load-now" class="px-btn small">📂 Đọc Lại Khe (F9)</button>
+                <button id="btn-to-title" class="px-btn small">🏠 Đổi Khe / Mở Đầu</button>
+              </div>
+              <div style="display:flex; gap:6px; margin-top:6px; flex-wrap:wrap;">
+                <button id="btn-toggle-touch" class="px-btn small" style="flex:1;">📱 Phím Ảo: TẮT</button>
+                <button id="btn-pause-guide" class="px-btn small" style="flex:1;">📖 Cẩm Nang</button>
+                <button id="btn-reset-all" class="px-btn danger small" style="flex:1;">🗑 Xóa Trắng Khe</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 2: Bảng Đạo Quả (Thiên Phú Ngộ Đạo) & Sổ Đồ Giám Yêu Thú / Cộng Hưởng -->
+        <div id="pause-tab-dao" class="pause-grid hidden">
+          <div class="pause-col">
+            <div class="sub-box">
+              <div class="dao-head-row">
+                <h3>☯ Bảng Đạo Quả Luân Hồi (Thiên Phú Vĩnh Viễn)</h3>
+                <span id="dao-points-badge" class="dao-badge">Điểm khả dụng: 0 ☯</span>
+              </div>
+              <p class="tiny-note">Đột phá cảnh giới (+1 ☯) và Độ Kiếp Phi Thăng (+3 ☯) để lĩnh ngộ Đạo Quả lưu truyền vạn kiếp trong khe lưu này:</p>
+              <div id="dao-talent-list" class="alchemy-list"></div>
+            </div>
+          </div>
+          <div class="pause-col">
+            <div class="sub-box">
+              <h3>📖 Đồ Giám Săn Bắt &amp; 6 Cộng Hưởng Hợp Bích</h3>
+              <div id="codex-content" class="codex-box"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-actions" style="margin-top:10px;">
+          <button id="btn-resume-game" class="px-btn primary">▶ Tiếp Tục Tu Luyện (ESC)</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MÀN HÌNH ĐẮC ĐẠO PHI THĂNG (CHIẾN THẮNG ĐẠI KIẾP NGUYÊN ANH) -->
+    <div id="ascension-modal" class="modal hidden">
+      <div class="modal-box guide-box pixel-panel giay-do-sheet">
+        <div class="seal-stamp" aria-hidden="true">PHI<br/>THĂNG</div>
+        <h2>✦ CỬU TRÙNG ĐỘ KIẾP — ĐẮC ĐẠO PHI THĂNG ✦</h2>
+        <div id="ascension-summary" class="guide-content"></div>
+        <div class="modal-actions">
+          <button id="btn-ascend-ngplus" class="px-btn primary">☯ Tái Nhập Luân Hồi (New Game+ • Lưu Cổ Mộ)</button>
+          <button id="btn-ascend-continue" class="px-btn">🌟 Ngao Du Nhân Gian (Hóa Thần Cảnh)</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MÀN HÌNH MỞ ĐẦU (TITLE SCREEN) GIẤY DÓ 8-BIT + 3 KHE LƯU ĐỘC LẬP -->
+    <div id="start-overlay" class="modal hidden">
+      <div class="start-box pixel-panel giay-do-sheet">
+        <div class="seal-stamp" aria-hidden="true">VẠN<br/>KIẾP</div>
+        <div class="start-badge">HOẠ ĐỒ GIẤY DÓ 8-BIT • TU TIÊN LUYỆN KHÍ ARPG</div>
+        <h1 class="start-title">VẠN KIẾP LUYỆN ĐẠO</h1>
+        <div class="ink-divider"><span>❖ ─── ☯ ─── ❖</span></div>
+        <p class="start-lore">
+          Săn yêu thú bằng chuỗi khắc chế 2 bước, bày Trận Pháp hộ Lò đúc Pháp Bảo 3 Ô Thức Tỉnh, thông Nhâm-Đốc Nhị Mạch trảm Tâm Ma và vượt Cửu Trùng Thiên Kiếp Phi Thăng!
+        </p>
+
+        <div class="slot-picker-label">Chọn Khe Lưu Hành Trình (3 Khe Độc Lập):</div>
+        <div id="save-slots-grid" class="save-slots-grid">
+          <div class="save-slot-card active" data-save-slot="1" id="slot-card-1"></div>
+          <div class="save-slot-card" data-save-slot="2" id="slot-card-2"></div>
+          <div class="save-slot-card" data-save-slot="3" id="slot-card-3"></div>
+        </div>
+
+        <div id="start-meta-info" class="meta-strip">Khe #1 • Cổ Mộ: 0/3 • Điểm Ngộ Đạo: 0</div>
+        <div id="start-save-info" class="save-summary hidden"></div>
+
+        <div class="start-actions">
+          <button id="btn-continue-game" class="px-btn primary start-btn hidden">▶ Tiếp Tục</button>
+          <button id="btn-new-game" class="px-btn start-btn">✦ Khởi Đầu Hành Trình</button>
+          <div class="start-row-2">
+            <button id="btn-open-guide" class="px-btn small">📖 Cẩm Nang Tu Tiên</button>
+            <button id="btn-start-audio" class="px-btn small">🔊 Âm Thanh: BẬT</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL CẨM NANG 4 HẠNG MỤC -->
+    <div id="guide-modal" class="modal hidden">
+      <div class="modal-box guide-box pixel-panel giay-do-sheet">
+        <h2>📖 CẨM NANG TU TIÊN — BẢN HOÀN CHỈNH</h2>
+        <div class="guide-content">
+          <p><b>1. Tam Thức Liên Hoàn, Lướt Phản Kích &amp; 3 Độ Tuổi:</b> Nối nhịp thứ 3 liên tiếp tăng <b>+35% ST &amp; tầm quét</b>. Bấm <b>SPACE</b> né đúng lúc quái sắp vung đòn kích hoạt <b>Lướt Phản Kích (+12 Khí &amp; Tất Bạo)</b>. <i>Thanh Niên</i> lướt 2 nhịp liên tiếp; <i>Trung Niên</i> nhịp 3 chấn khí gom quái vào trận; <i>Lão Niên</i> nổ Chí Mạng phóng thêm Kiếm Khí tầm xa.</p>
+          <p><b>2. Săn Bắt 2 Bước &amp; Di Tích Cổ Mộ:</b> Phải hoàn tất đủ <b>Bước 1 (Mở thế) → Bước 2 (Kết liễu)</b> mới thu được <b>★ Thượng Phẩm</b>. Linh Sâm bị trói có thể bấm <b>[G] Nhổ Sống</b> hoặc hút máu quái thành <b>Huyết Sâm Vương</b>; Hàn Băng Xà phóng hụt vào đá tự <b>Choáng 2s</b>. Phá Hộ Mộ Trận Pháp kiếp trước để kế thừa Pháp Bảo &amp; <b>Tàn Quyển Công Pháp</b>.</p>
+          <p><b>3. Trận Pháp Có Độ Bền &amp; Thủ Lò Thực Chiến:</b> Trận Kỳ có HP riêng, chặn Linh Sâm chạy thoát, bấm <b>[Z]</b> thu cờ hoàn 50% Khí, trộn 2 hệ phát <b>Dị Tượng mỗi 2.2s</b>. Click Ô 1/2/3 trên HUD để chọn ô Rèn Tẩy; ngăn quái đập Lò và lách né tia Lôi Hỏa 4s cuối.</p>
+          <p><b>4. Hợp Bích, Kiếm Linh, Vạn Kiếm [V] &amp; Phi Thăng:</b> Khảm 2 hệ tiến hóa <b>Chuột Phải</b> thành chiêu Hợp Bích; đủ 3 Ô ở Nguyên Anh thức tỉnh <b>Kiếm Linh Tự Hành</b> &amp; đại chiêu <b>[V] Vạn Kiếm Quy Tông</b>. Viên mãn Nguyên Anh bấm <b>[B]</b> vượt Độ Kiếp Tâm Ma 2 Pha để <b>Đắc Đạo Phi Thăng</b>!</p>
+        </div>
+        <div class="modal-actions">
+          <button id="btn-close-guide" class="px-btn primary">Đã Hiểu Đạo Lý</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MÀN HÌNH LOADING -->
+    <div id="loading-overlay">
+      <div class="loading-box pixel-panel giay-do-sheet">
+        <h1>VẠN KIẾP LUYỆN ĐẠO</h1>
+        <p class="sub">Chibi 8-Bit Tu Tiên &amp; Luyện Khí ARPG</p>
+        <p id="loading-text">Đang tải họa đồ 8-bit...</p>
+      </div>
+    </div>
+  </div>
+
+  <script src="src/config.js"></script>
+  <script src="src/assets.js"></script>
+  <script src="src/audio.js"></script>
+  <script src="src/save.js"></script>
+  <script src="src/objects.js"></script>
+  <script src="src/world.js"></script>
+  <script src="src/arrays.js"></script>
+  <script src="src/forge.js"></script>
+  <script src="src/enemy.js"></script>
+  <script src="src/player.js"></script>
+  <script src="src/meridian.js"></script>
+  <script src="src/touch.js"></script>
+  <script src="src/game.js"></script>
+</body>
+</html>
