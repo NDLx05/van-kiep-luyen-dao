@@ -129,8 +129,15 @@ window.Audio8Bit = (() => {
     src.stop(t0 + dur + 0.02);
   }
 
-  // 4 Giai điệu Ngũ Cung Cổ Phong theo 4 vùng địa thế + Chiến Ca Tâm Ma / Độ Kiếp
+  // 5 Giai điệu Ngũ Cung Cổ Phong (Làng Tán Tu + 4 Vùng Địa Thế) + Chiến Ca Tâm Ma / Độ Kiếp
   const BIOME_THEMES = {
+    village: {
+      leadWave: "triangle",
+      bassWave: "sine",
+      tempoMs: 280,
+      melody: [523.25, 0, 587.33, 659.25, 783.99, 0, 659.25, 587.33, 523.25, 0, 440, 523.25, 587.33, 0, 523.25, 0],
+      bass:   [130.81, 0, 196, 0, 164.81, 0, 196, 0, 130.81, 0, 146.83, 0, 130.81, 0, 0, 0]
+    },
     wood: {
       leadWave: "triangle",
       bassWave: "square",
@@ -445,6 +452,13 @@ window.Audio8Bit = (() => {
       case "pause":
         tone(440, 0.06, "square", 0.16);
         tone(330, 0.08, "square", 0.16, null, 0.05);
+        break;
+      case "portal":
+        [392, 523.25, 659.25, 783.99].forEach((f, i) => tone(f, 0.11, "triangle", 0.22, f * 1.08, i * 0.04));
+        break;
+      case "heal_shrine":
+        tone(523.25, 0.12, "triangle", 0.20, 659.25);
+        tone(783.99, 0.18, "sine", 0.18, 1046.5, 0.06);
         break;
       case "ui_click":
       default:

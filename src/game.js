@@ -3,6 +3,8 @@
   const ctx = canvas.getContext("2d");
   const pCanvas = document.getElementById("portraitCanvas");
   const pCtx = pCanvas.getContext("2d");
+  const spCanvas = document.getElementById("statusPortraitCanvas");
+  const spCtx = spCanvas ? spCanvas.getContext("2d") : null;
   const mCanvas = document.getElementById("minimapCanvas");
   const mCtx = mCanvas.getContext("2d");
 
@@ -36,17 +38,24 @@
     cntHerb: document.getElementById("cnt-herb"),
     cntOre: document.getElementById("cnt-ore"),
     cntNgodao: document.getElementById("cnt-ngodao"),
-    slotSkill: document.getElementById("slot-skill"),
-    skillTitle: document.getElementById("skill-title"),
-    skillCd: document.getElementById("skill-cd"),
-    slotUltimate: document.getElementById("slot-ultimate"),
-    ultCd: document.getElementById("ult-cd"),
-    flagLabel: document.getElementById("flag-label"),
-    flagCount: document.getElementById("flag-count"),
-    forgeStatus: document.getElementById("forge-status"),
-    dashCd: document.getElementById("dash-cd"),
-    elixirTotal: document.getElementById("elixir-total"),
-    saveToast: document.getElementById("save-toast")
+    saveToast: document.getElementById("save-toast"),
+    mapFadeOverlay: document.getElementById("map-fade-overlay"),
+    statusModal: document.getElementById("status-modal"),
+    stAgeBadge: document.getElementById("st-age-badge"),
+    stRealm: document.getElementById("st-realm"),
+    stLife: document.getElementById("st-life"),
+    stLifespan: document.getElementById("st-lifespan"),
+    stAgePassive: document.getElementById("st-age-passive"),
+    stHp: document.getElementById("st-hp"),
+    stQi: document.getElementById("st-qi"),
+    stExp: document.getElementById("st-exp"),
+    stDmg: document.getElementById("st-dmg"),
+    stSpd: document.getElementById("st-spd"),
+    stCombo: document.getElementById("st-combo"),
+    stMatsSummary: document.getElementById("st-mats-summary"),
+    stScrollsList: document.getElementById("st-scrolls-list"),
+    stSkillDetail: document.getElementById("st-skill-detail"),
+    stUltDetail: document.getElementById("st-ult-detail")
   };
 
   function setText(el, val) {
@@ -67,9 +76,13 @@
 
   let gameState = "LOADING"; // LOADING | START | PLAYING | PAUSED
   let activePauseTab = "main";
+  let statusOpen = false;
   let world, player, arrays, forge, meridian;
   let enemies = [], drops = [], particles = [], floatTexts = [], vfxList = [];
   let lightningBolts = [], skillZones = [], projectiles = [], fallingSwords = [], tribulationRings = [];
+  let mapEnemiesCache = {};
+  let portalCooldown = 0, shrineHealCooldown = 0, portalBlockMsgTimer = 0;
+  let mapTransition = null; // { phase: "out"|"in", timer, halfDur: 0.125, targetMap, targetX, targetY }
   let inventory = {
     highMats: 0, normMats: 0, dmgMats: 0, herbs: 0, ores: 0,
     biomeMats: { wood: 0, ice: 0, fire: 0, thunder: 0 }
@@ -172,35 +185,35 @@
   }
 
   function maintainBiomePopulation(initial = false) {
+    if (!world || world.isSafeZone()) {
+      enemies = [];
+      return;
+    }
     if (tamMaBoss && tamMaBoss.state !== "DEAD") return;
     enemies = enemies.filter(e => e.state !== "DEAD");
 
-    for (const b of window.GAME_CONFIG.biomes) {
-      const inBiome = enemies.filter(e =>
-        e.type !== "tam_ma" &&
-        e.x >= b.x && e.x < b.x + b.w &&
-        e.y >= b.y && e.y < b.y + b.h
-      );
-      if (inBiome.length >= 6) continue;
+    const curMap = world.getCurrentMap();
+    if (!curMap || !Array.isArray(curMap.monsters) || curMap.monsters.length === 0) return;
 
-      const hasAlpha = inBiome.some(e => e.isAlpha);
-      const needed = initial ? (6 - inBiome.length) : Math.min(2, 6 - inBiome.length);
-      for (let i = 0; i < needed; i++) {
-        const mtype = b.monsters[(inBiome.length + i) % b.monsters.length];
-        let spot = null;
-        for (let attempt = 0; attempt < 25; attempt++) {
-          const cand = world.findClearSpot(b.x + 120, b.y + 120, b.w - 240, b.h - 240, 26);
-          const distPlayer = player ? Math.hypot(cand.x - player.x, cand.y - player.y) : 999;
-          if (distPlayer >= (initial ? 185 : 340)) {
-            spot = cand;
-            break;
-          }
+    const targetCount = 7;
+    if (enemies.length >= targetCount) return;
+
+    const hasAlpha = enemies.some(e => e.isAlpha);
+    const needed = initial ? (targetCount - enemies.length) : Math.min(2, targetCount - enemies.length);
+    for (let i = 0; i < needed; i++) {
+      const mtype = curMap.monsters[(enemies.length + i) % curMap.monsters.length];
+      let spot = null;
+      for (let attempt = 0; attempt < 28; attempt++) {
+        const cand = world.findClearSpot(120, 120, world.width - 240, world.height - 240, 26);
+        const distPlayer = player ? Math.hypot(cand.x - player.x, cand.y - player.y) : 999;
+        if (distPlayer >= (initial ? 210 : 320)) {
+          spot = cand;
+          break;
         }
-        if (spot) {
-          // Mỗi vùng duy trì tối đa 1 Yêu Thú Đầu Đàn (không áp dụng cho Linh Sâm chạy trốn)
-          const makeAlpha = !hasAlpha && i === needed - 1 && mtype !== "spirit_ginseng";
-          enemies.push(new window.Enemy(mtype, spot.x, spot.y, b.tierMult || 1.0, makeAlpha));
-        }
+      }
+      if (spot) {
+        const makeAlpha = !hasAlpha && i === needed - 1 && mtype !== "spirit_ginseng";
+        enemies.push(new window.Enemy(mtype, spot.x, spot.y, curMap.tierMult || 1.0, makeAlpha));
       }
     }
   }
@@ -230,9 +243,6 @@
   function selectStance(st) {
     if (!player) return;
     player.selectedStance = st;
-    document.querySelectorAll(".skill-slot[data-stance]").forEach(el => {
-      el.classList.toggle("active", el.dataset.stance === st);
-    });
   }
 
   function saveCurrentRun(silent = false) {
@@ -270,6 +280,113 @@
     tamMaArena = null;
   }
 
+  function snapCameraToPlayer() {
+    if (!world || !player) return;
+    camera.x = Math.max(0, Math.min(Math.max(0, world.width - canvas.width), player.x - canvas.width / 2));
+    camera.y = Math.max(0, Math.min(Math.max(0, world.height - canvas.height), player.y - canvas.height / 2));
+  }
+
+  function commitMapSwap(targetMapId, targetX = null, targetY = null) {
+    const destCfg = window.GAME_CONFIG.maps[targetMapId] || window.GAME_CONFIG.maps.village;
+    const prevMapId = world.currentMapId;
+
+    // Lưu quái đang sống ở map cũ (nếu không phải Làng)
+    if (prevMapId && prevMapId !== "village") {
+      mapEnemiesCache[prevMapId] = enemies.filter(e => e.state !== "DEAD" && e.type !== "tam_ma");
+    }
+
+    // Quy tắc 6A: Tự động thu hồi Trận Kỳ đã cắm khi rời map & hoàn 50% Linh Lực!
+    let totalRefund = 0;
+    if (arrays && arrays.flags.length > 0) {
+      for (const fl of arrays.flags) {
+        const fCfg = window.GAME_CONFIG.arrayFlags.find(x => x.id === fl.type);
+        totalRefund += Math.round((fCfg ? fCfg.qiCost : 12) * 0.5);
+      }
+      arrays.flags = [];
+      arrays.polygons = [];
+      if (player && totalRefund > 0) {
+        player.qi = Math.min(player.maxQi, player.qi + totalRefund);
+      }
+    }
+
+    world.loadMap(destCfg.id);
+    drops = [];
+    particles = [];
+    vfxList = [];
+    lightningBolts = [];
+    skillZones = [];
+    projectiles = [];
+    fallingSwords = [];
+    tribulationRings = [];
+
+    player.x = targetX !== null ? targetX : destCfg.spawnX;
+    player.y = targetY !== null ? targetY : destCfg.spawnY;
+    player.clamp();
+    player.inSafeZone = !!destCfg.isSafeZone;
+    player.inThunderBiome = (destCfg.id === "thunder");
+
+    if (destCfg.isSafeZone) {
+      enemies = [];
+    } else if (Array.isArray(mapEnemiesCache[destCfg.id]) && mapEnemiesCache[destCfg.id].length > 0) {
+      enemies = mapEnemiesCache[destCfg.id].filter(e => e.state !== "DEAD");
+      maintainBiomePopulation(false);
+    } else {
+      enemies = [];
+      maintainBiomePopulation(true);
+    }
+
+    portalCooldown = 1.2;
+    snapCameraToPlayer();
+    if (window.Audio8Bit) {
+      window.Audio8Bit.setBiome(destCfg.id);
+      window.Audio8Bit.play("portal");
+    }
+
+    addFloatText(player.x, player.y - 72, `✦ ${destCfg.name}`, destCfg.accentColor || "#26c9ba", 15);
+    if (totalRefund > 0) {
+      addFloatText(player.x, player.y - 50, `Thu hồi Trận Kỳ (+${totalRefund} Linh Lực)`, "#0e7a72", 12);
+    }
+    if (gameState === "PLAYING") saveCurrentRun(true);
+    updateHUD();
+  }
+
+  // Chuyển map mượt với hiệu ứng fade 0.25s (0.125s fade-out + 0.125s fade-in) & khóa khi đang rèn Lò / đấu Tâm Ma (6A)
+  function transitionToMap(targetMapId, targetX = null, targetY = null, immediate = false) {
+    if (!world || !player || !window.GAME_CONFIG.maps[targetMapId]) return false;
+    if (!immediate) {
+      if (forge && forge.active) {
+        if (portalBlockMsgTimer <= 0) {
+          portalBlockMsgTimer = 1.6;
+          addFloatText(player.x, player.y - 72, "⚠ Hãy hoàn tất Lò Luyện Khí trước khi rời bản đồ!", "#c93112", 13);
+        }
+        return false;
+      }
+      if (tamMaBoss && tamMaBoss.state !== "DEAD") {
+        if (portalBlockMsgTimer <= 0) {
+          portalBlockMsgTimer = 1.6;
+          addFloatText(player.x, player.y - 72, "⚠ Phải trảm diệt Tâm Ma trước khi rời bản đồ!", "#c91c14", 13);
+        }
+        return false;
+      }
+      if (mapTransition) return false;
+      mapTransition = {
+        phase: "out",
+        timer: 0,
+        halfDur: 0.125,
+        targetMap: targetMapId,
+        targetX,
+        targetY
+      };
+      if (window.TouchControls) window.TouchControls.resetTouches();
+      return true;
+    }
+
+    mapTransition = null;
+    if (dom.mapFadeOverlay) dom.mapFadeOverlay.style.opacity = "0";
+    commitMapSwap(targetMapId, targetX, targetY);
+    return true;
+  }
+
   function applyLoadedData(data) {
     const meta = window.SaveSystem.loadMeta();
     codex = {
@@ -277,11 +394,17 @@
       resonances: { ...(meta.codex?.resonances || {}) }
     };
 
-    world = new window.World();
-    if (data.world?.objects) world.restoreSavedObjects(data.world.objects);
+    const startMap = (data.currentMapId && window.GAME_CONFIG.maps[data.currentMapId]) ? data.currentMapId : "village";
+    mapEnemiesCache = {};
+    world = new window.World(startMap);
+    if (data.world?.mapObjects) world.restoreSavedMapObjects(data.world.mapObjects);
     if (data.world?.weather) world.weather = { ...world.weather, ...data.world.weather };
 
-    player = new window.Player(data.player.x || 560, data.player.y || 480, meta);
+    const mapCfg = world.getCurrentMap();
+    const px = Number.isFinite(data.player.x) ? data.player.x : mapCfg.spawnX;
+    const py = Number.isFinite(data.player.y) ? data.player.y : mapCfg.spawnY;
+
+    player = new window.Player(px, py, meta);
     Object.assign(player, {
       realmIndex: data.player.realmIndex || 0,
       exp: data.player.exp || 0,
@@ -307,6 +430,8 @@
     player.syncDerivedStats();
     player.hp = Math.max(1, Math.min(player.maxHp, data.player.hp ?? player.maxHp));
     player.qi = Math.max(0, Math.min(player.maxQi, data.player.qi ?? player.maxQi));
+    player.inSafeZone = world.isSafeZone();
+    player.clamp();
 
     inventory = {
       highMats: 0, normMats: 0, dmgMats: 0, herbs: 0, ores: 0,
@@ -326,12 +451,14 @@
 
     forge = new window.ForgeSystem();
     resetTransientEffects();
+    mapTransition = null;
+    portalCooldown = 1.2;
+    if (dom.mapFadeOverlay) dom.mapFadeOverlay.style.opacity = "0";
     elapsed = data.elapsed || 0;
 
     maintainBiomePopulation(true);
     selectStance(player.selectedStance);
-    camera.x = Math.max(0, Math.min(world.width - canvas.width, player.x - canvas.width / 2));
-    camera.y = Math.max(0, Math.min(world.height - canvas.height, player.y - canvas.height / 2));
+    snapCameraToPlayer();
     updateHUD();
   }
 
@@ -341,9 +468,12 @@
       monsters: { ...(meta.codex?.monsters || {}) },
       resonances: { ...(meta.codex?.resonances || {}) }
     };
-    world = new window.World();
-    player = new window.Player(560, 480, meta);
+    mapEnemiesCache = {};
+    world = new window.World("village");
+    const vCfg = window.GAME_CONFIG.maps.village;
+    player = new window.Player(vCfg.spawnX, vCfg.spawnY, meta);
     player.lifeNumber = nextLifeNum || Math.max(1, meta.totalLives || 1);
+    player.inSafeZone = true;
     arrays = new window.ArraySystem();
     forge = new window.ForgeSystem();
     inventory = {
@@ -351,15 +481,18 @@
       biomeMats: { wood: 0, ice: 0, fire: 0, thunder: 0 }
     };
     resetTransientEffects();
+    mapTransition = null;
+    portalCooldown = 1.0;
+    if (dom.mapFadeOverlay) dom.mapFadeOverlay.style.opacity = "0";
 
     maintainBiomePopulation(true);
     selectStance("slash");
-    camera.x = Math.max(0, Math.min(world.width - canvas.width, player.x - canvas.width / 2));
-    camera.y = Math.max(0, Math.min(world.height - canvas.height, player.y - canvas.height / 2));
+    snapCameraToPlayer();
     updateHUD();
   }
 
   function triggerReincarnation(reason = "Thọ Nguyên đã tận!") {
+    const fallenMapId = world.currentMapId;
     const guardElem = (arrays && arrays.getDominantElem()) || player.weaponSlots[0] || "wood";
     const leftTomb = world.addPastLifeTomb(
       player.x,
@@ -369,7 +502,8 @@
       player.getRealm().name,
       player.lifeNumber,
       player.exp,
-      guardElem
+      guardElem,
+      fallenMapId
     );
     const prevDao = player.ngoDaoPoints || 0;
     const prevTalents = { ...(player.daoTalents || {}) };
@@ -385,23 +519,28 @@
     if (window.Audio8Bit) window.Audio8Bit.play("reincarnate");
     spawnElementVfx(player.x, player.y - 24, 0);
 
-    player = new window.Player(560, 480, { ngoDaoPoints: prevDao, daoTalents: prevTalents });
+    // Hồi sinh về trung tâm Làng Tán Tu (village)
+    mapEnemiesCache = {};
+    world.loadMap("village");
+    const vCfg = window.GAME_CONFIG.maps.village;
+
+    player = new window.Player(vCfg.spawnX, vCfg.spawnY, { ngoDaoPoints: prevDao, daoTalents: prevTalents });
     player.lifeNumber = nextLife;
+    player.inSafeZone = true;
     arrays.flags = [];
     arrays.polygons = [];
-    skillZones = [];
-    projectiles = [];
-    fallingSwords = [];
-    tribulationRings = [];
-    tamMaBoss = null;
-    tamMaArena = null;
+    resetTransientEffects();
     forge.active = false;
+    portalCooldown = 1.2;
 
     selectStance("slash");
+    snapCameraToPlayer();
     saveCurrentRun(true);
-    addFloatText(player.x, player.y - 74, `${reason} Chuyển Thế Kiếp #${nextLife}!`, "#a8241d", 16);
+    updateHUD();
+    addFloatText(player.x, player.y - 74, `${reason} Hồi sinh tại Làng Tán Tu (Kiếp #${nextLife})!`, "#a8241d", 15);
     if (leftTomb) {
-      addFloatText(player.x, player.y - 52, "Di Tích Cổ Mộ Hộ Ấn & Tàn Quyển đã lưu lại trên bản đồ!", "#0d756e", 13);
+      const mName = window.GAME_CONFIG.maps[fallenMapId]?.shortName || fallenMapId;
+      addFloatText(player.x, player.y - 52, `Cổ Mộ Kiếp #${nextLife - 1} đã lưu tại ${mName}!`, "#0d756e", 13);
     }
   }
 
@@ -981,13 +1120,13 @@
           <div class="slot-card-head"><span>Khe Lưu #${s.slot}</span><span>☯${s.ngoDaoPoints}</span></div>
           <div class="slot-card-body">
             <b>Kiếp #${s.lifeNumber} • ${s.realmName}</b><br/>
-            ${s.weaponTag} • Thọ ${s.lifespan}n${s.ascensions > 0 ? ` • 🌟x${s.ascensions}` : ""}
+            📍 ${s.mapName} • ${s.weaponTag} • Thọ ${s.lifespan}n${s.ascensions > 0 ? ` • 🌟x${s.ascensions}` : ""}
           </div>
         `;
       } else {
         card.innerHTML = `
           <div class="slot-card-head"><span>Khe Lưu #${s.slot}</span><span>☯${s.ngoDaoPoints}</span></div>
-          <div class="slot-card-empty">Khe trống — Sẵn sàng khai mở hành trình mới</div>
+          <div class="slot-card-empty">Khe trống — Khởi hành từ Làng Tán Tu</div>
         `;
       }
     });
@@ -1001,7 +1140,7 @@
     contBtn.classList.toggle("hidden", !cur.hasSave);
     if (cur.hasSave) {
       sumEl.classList.remove("hidden");
-      sumEl.textContent = `📜 Bản lưu Khe #${activeSlot}: Kiếp #${cur.lifeNumber} • ${cur.realmName} • ${cur.weaponTag} • Thọ Nguyên ${cur.lifespan} năm ${cur.savedAt ? `(${cur.savedAt})` : ""}`;
+      sumEl.textContent = `📜 Khe #${activeSlot}: Kiếp #${cur.lifeNumber} • ${cur.realmName} • 📍 ${cur.mapName} • ${cur.weaponTag} • Thọ ${cur.lifespan}n ${cur.savedAt ? `(${cur.savedAt})` : ""}`;
     } else {
       sumEl.classList.add("hidden");
     }
@@ -1153,8 +1292,29 @@
     });
   }
 
+  function openStatusModal() {
+    if (gameState !== "PLAYING" || !dom.statusModal) return;
+    statusOpen = true;
+    dom.statusModal.classList.remove("hidden");
+    if (window.Audio8Bit) window.Audio8Bit.play("ui_click");
+    updateHUD();
+  }
+
+  function closeStatusModal() {
+    if (!statusOpen) return;
+    statusOpen = false;
+    if (dom.statusModal) dom.statusModal.classList.add("hidden");
+    if (window.Audio8Bit) window.Audio8Bit.play("ui_click");
+  }
+
+  function toggleStatusModal() {
+    if (statusOpen) closeStatusModal();
+    else openStatusModal();
+  }
+
   function openPause(defaultTab = "main") {
     if (gameState !== "PLAYING") return;
+    if (statusOpen) closeStatusModal();
     if (meridian && meridian.active) meridian.close();
     gameState = "PAUSED";
     keys = {};
@@ -1182,6 +1342,7 @@
 
   function openMeridianBreakthrough() {
     if (!player || !player.canBreakthrough() || tamMaBoss) return;
+    if (statusOpen) closeStatusModal();
     if (window.TouchControls) window.TouchControls.resetTouches();
     player.state = "MEDITATING";
     meridian.open(player);
@@ -1189,6 +1350,7 @@
   }
 
   function openAscensionVictoryModal() {
+    if (statusOpen) closeStatusModal();
     gameState = "PAUSED";
     keys = {};
     if (window.TouchControls) window.TouchControls.resetTouches();
@@ -1222,6 +1384,8 @@
       window.Audio8Bit.play("ui_click");
       window.Audio8Bit.startBgm();
     }
+    statusOpen = false;
+    if (dom.statusModal) dom.statusModal.classList.add("hidden");
     initFreshRun();
     saveCurrentRun(true);
     document.getElementById("start-overlay").classList.add("hidden");
@@ -1229,7 +1393,7 @@
     document.getElementById("ascension-modal").classList.add("hidden");
     gameState = "PLAYING";
     syncTouchUI();
-    addFloatText(player.x, player.y - 70, `✦ Khai mở Hành Trình Khe #${window.SaveSystem.getActiveSlot()} — Kiếp #${player.lifeNumber}!`, "#0c7d74", 15);
+    addFloatText(player.x, player.y - 70, `✦ Khởi hành từ Làng Tán Tu (Khe #${window.SaveSystem.getActiveSlot()} • Kiếp #${player.lifeNumber})!`, "#0c7d74", 15);
   }
 
   function continueSavedGame() {
@@ -1243,13 +1407,15 @@
       window.Audio8Bit.play("ui_click");
       window.Audio8Bit.startBgm();
     }
+    statusOpen = false;
+    if (dom.statusModal) dom.statusModal.classList.add("hidden");
     applyLoadedData(data);
     document.getElementById("start-overlay").classList.add("hidden");
     document.getElementById("pause-modal").classList.add("hidden");
     document.getElementById("ascension-modal").classList.add("hidden");
     gameState = "PLAYING";
     syncTouchUI();
-    showToast(`📂 Khe #${window.SaveSystem.getActiveSlot()}: Đã tải Kiếp #${player.lifeNumber} (${player.getRealm().name})!`);
+    showToast(`📂 Khe #${window.SaveSystem.getActiveSlot()}: Kiếp #${player.lifeNumber} (${player.getRealm().name}) • ${world.getCurrentMap().shortName}!`);
   }
 
   function getActiveDirectionalInput() {
@@ -1318,6 +1484,12 @@
 
   function performWorldInteract() {
     if (gameState !== "PLAYING" || !world || !player) return false;
+    // 0. Lò Đan Làng trong Làng Tán Tu -> mở nhanh Đan Lô
+    if (world.isNearVillageAlchemy && world.isNearVillageAlchemy(player.x, player.y)) {
+      openPause("main");
+      showToast("⚗ Đã mở Lò Đan Làng — Điều chế Đan Dược!");
+      return true;
+    }
     // 1. Ưu tiên Nhổ Sống Linh Sâm đang bị Trói / Đóng Băng!
     for (const e of enemies) {
       if (e.state !== "DEAD" && e.type === "spirit_ginseng" && e.rootTimer > 0 && Math.hypot(player.x - e.x, player.y - e.y) <= 92) {
@@ -1344,8 +1516,9 @@
         }
       }
     }
-    // 3. Mở Cổ Mộ Kế Thừa Pháp Bảo & Tàn Quyển Công Pháp
-    for (const t of world.tombs) {
+    // 3. Mở Cổ Mộ Tiền Kiếp trên bản đồ hiện tại
+    const mapTombs = world.getTombsInCurrentMap ? world.getTombsInCurrentMap() : world.tombs;
+    for (const t of mapTombs) {
       if (!t.opened && Math.hypot(player.x - t.x, player.y - t.y) < 110) {
         if (t.sealHp > 0) {
           addFloatText(t.x, t.y - 74, "Hãy vung kiếm chém vỡ Hộ Mộ Trận Pháp trước!", "#c95b14", 13);
@@ -1417,7 +1590,7 @@
     if (gameState === "START") {
       if (k === "1" || k === "2" || k === "3") {
         window.SaveSystem.setActiveSlot(Number(k));
-        world = new window.World();
+        world = new window.World("village");
         refreshStartScreen();
         return;
       }
@@ -1460,7 +1633,16 @@
       return;
     }
 
+    if (k === "c") {
+      toggleStatusModal();
+      return;
+    }
+
     if (k === "escape" || k === "p") {
+      if (statusOpen) {
+        closeStatusModal();
+        return;
+      }
       openPause("main");
       return;
     }
@@ -1525,7 +1707,7 @@
     }
   });
 
-  // Click chọn Ô Rèn Tẩy trực tiếp trên HUD (#elem-slots)
+  // Click chọn Ô Rèn Tẩy trực tiếp trong Bảng Trạng Thái (#elem-slots)
   if (dom.elemSlots) {
     dom.elemSlots.addEventListener("click", e => {
       const slotEl = e.target.closest(".eslot[data-slot]");
@@ -1563,22 +1745,11 @@
     };
   });
 
-  document.querySelectorAll(".skill-slot[data-stance]").forEach(el => {
-    el.onclick = () => selectStance(el.dataset.stance);
-  });
-  if (dom.slotSkill) {
-    dom.slotSkill.onclick = () => {
-      if (gameState === "PLAYING") castRightClickSkill();
-    };
-  }
-  if (dom.slotUltimate) {
-    dom.slotUltimate.onclick = () => {
-      if (gameState === "PLAYING") castUltimateVanKiem();
-    };
-  }
-  document.getElementById("slot-flag").onclick = () => performCycleFlag();
-  document.getElementById("slot-forge").onclick = () => performStartForge();
-  document.getElementById("slot-alchemy").onclick = () => togglePause();
+  const btnStatus = document.getElementById("btn-status");
+  if (btnStatus) btnStatus.onclick = () => toggleStatusModal();
+  const btnCloseStatus = document.getElementById("btn-close-status");
+  if (btnCloseStatus) btnCloseStatus.onclick = () => closeStatusModal();
+
   document.getElementById("btn-pause-hud").onclick = () => togglePause();
   document.getElementById("btn-meditate").onclick = () => {
     if (gameState === "PLAYING" && player) player.toggleMeditate();
@@ -1678,9 +1849,72 @@
     if (window.Audio8Bit) window.Audio8Bit.setSfxVolume(Number(e.target.value) / 100);
   };
 
+  function renderStatusModalLive(r, curMap, dots, critLbl, res, awk, mainBr, names) {
+    if (!statusOpen || !player) return;
+    setText(dom.stAgeBadge, player.getAgeLabel());
+    setText(dom.stRealm, r.name);
+    setText(dom.stLife, `Kiếp #${player.lifeNumber}`);
+    setText(dom.stLifespan, `${Math.ceil(player.lifespan)}/${Math.ceil(player.maxLifespan)} năm${curMap.isSafeZone ? " (Tạm dừng trong Làng)" : ""}`);
+    setText(dom.stAgePassive, player.getAgePassiveText());
+
+    setText(dom.stHp, `${Math.round(player.hp)}/${player.maxHp}`);
+    setText(dom.stQi, `${Math.round(player.qi)}/${player.maxQi}`);
+    setText(dom.stExp, `${player.exp}/${r.expNeed}`);
+    setText(dom.stDmg, `${Math.round(player.computeBaseSwordDamage(24))} (Cắt) / ${Math.round(player.computeBaseSwordDamage(42))} (Đập)`);
+    setText(dom.stSpd, `${player.getEffectiveMoveSpeed(false)} / ${player.getEffectiveMoveSpeed(true)}`);
+    setText(dom.stCombo, `${dots}${critLbl}`);
+
+    const qiNeed = (window.GAME_CONFIG.skillQiCost || 25) * (player.isOverRealmWeapon() ? 2 : 1);
+    const skCdStr = player.skillCooldown > 0 ? `Hồi ${(player.skillCooldown / 1000).toFixed(1)}s` : `${qiNeed} Khí • Sẵn sàng`;
+    const skHtml = res
+      ? `<b>Chuột Phải (Hợp Bích):</b> ${res.name} (${skCdStr})<br/><i>${res.activeDesc}</i>`
+      : (mainBr
+        ? `<b>Chuột Phải:</b> ${mainBr.skillName} (${skCdStr})<br/><i>${mainBr.activeDesc}</i>`
+        : `<b>Chuột Phải:</b> Chân Khí Chấn Kích (${skCdStr})<br/><i>Đúc nguyên tố tại 4 Vùng Tu Luyện để mở Tuyệt Kỹ Hệ</i>`);
+    if (dom.stSkillDetail && dom.stSkillDetail._lastHtml !== skHtml) {
+      dom.stSkillDetail._lastHtml = skHtml;
+      dom.stSkillDetail.innerHTML = skHtml;
+    }
+
+    const ultCdStr = player.ultimateCooldown > 0 ? `Hồi ${(player.ultimateCooldown / 1000).toFixed(1)}s` : "50 Khí • Sẵn sàng";
+    const ultHtml = player.realmIndex >= 3
+      ? `<b>Đại Chiêu [V]:</b> Vạn Kiếm Quy Tông (${ultCdStr})${awk ? `<br/>✦ Thức Tỉnh: <b>${awk.name}</b>` : ""}`
+      : `<b>Đại Chiêu [V]:</b> Mở khóa tại cảnh giới <b>Nguyên Anh</b>`;
+    if (dom.stUltDetail && dom.stUltDetail._lastHtml !== ultHtml) {
+      dom.stUltDetail._lastHtml = ultHtml;
+      dom.stUltDetail.innerHTML = ultHtml;
+    }
+
+    const bm = inventory.biomeMats || { wood: 0, ice: 0, fire: 0, thunder: 0 };
+    const totalElix = (player.elixirs.han || 0) + (player.elixirs.luu || 0) + (player.elixirs.pha || 0) + (player.elixirs.tho || 0);
+    const matsHtml = `<span>★${inventory.highMats} •${inventory.normMats} ✖${inventory.dmgMats}</span><span>🌿${inventory.herbs} 💎${inventory.ores} ⚗${totalElix}</span><span>🌲${bm.wood || 0} ❄${bm.ice || 0} 🔥${bm.fire || 0} ⚡${bm.thunder || 0}</span>`;
+    if (dom.stMatsSummary && dom.stMatsSummary._lastHtml !== matsHtml) {
+      dom.stMatsSummary._lastHtml = matsHtml;
+      dom.stMatsSummary.innerHTML = matsHtml;
+    }
+
+    const scrollNames = (player.scrolls || []).map(id => window.GAME_CONFIG.scrollTypes[id]?.name).filter(Boolean);
+    setText(dom.stScrollsList, scrollNames.length ? `Tàn Quyển: ${scrollNames.join(" • ")}` : "Tàn Quyển: Chưa thu thập (Phá ấn Cổ Mộ để nhận)");
+
+    if (spCtx && spCanvas) {
+      spCtx.imageSmoothingEnabled = false;
+      spCtx.clearRect(0, 0, spCanvas.width, spCanvas.height);
+      const tier = player.getAgeTier();
+      if (tier === "young") {
+        const img = window.Assets.get("expressions_8bit");
+        if (img) spCtx.drawImage(img, player.expression * 48, 0, 48, 48, 0, 0, spCanvas.width, spCanvas.height);
+      } else {
+        const img = window.Assets.get("stages_8bit");
+        const idx = tier === "middle" ? 1 : 2;
+        if (img) spCtx.drawImage(img, idx * 48, 0, 48, 48, 0, 0, spCanvas.width, spCanvas.height);
+      }
+    }
+  }
+
   function updateHUD() {
     if (!player || !world) return;
     const r = player.getRealm();
+    const curMap = world.getCurrentMap();
     setText(dom.stageBadge, player.getAgeLabel());
     setText(dom.realmName, r.name);
     setText(dom.lifespanText, `Thọ: ${Math.ceil(player.lifespan)} năm`);
@@ -1703,25 +1937,25 @@
       dom.btnBreakthrough.classList.toggle("disabled", !canB);
     }
 
-    const biome = world.getBiomeAt(player.x, player.y);
     const weatherTag = world.weather.activeType === "rain"
       ? " • 🌧 Mưa Rừng"
       : (world.weather.activeType === "blizzard" ? " • ❄ Bão Tuyết" : "");
-    setText(dom.biomeBanner, biome.name + weatherTag);
+    setText(dom.biomeBanner, `✦ ${curMap.name}${weatherTag}`);
 
-    // Chấm nhịp Tam Thức (1-2-3) & Tất Bạo Lướt Phản Kích
+    // Nhịp Tam Thức gọn trên #map-pill (hiện khi đang nối combo hoặc sẵn sàng Tất Bạo)
     const cStep = player.comboStep || 0;
     const dots = [1, 2, 3].map(i => (i <= cStep ? (i === 3 ? "✦" : "●") : "○")).join("");
     const critLbl = player.perfectDodgeCrit ? " ⚡TẤT BẠO" : "";
     setText(dom.comboIndicator, `Tam Thức: ${dots}${critLbl}`);
     if (dom.comboIndicator) {
       dom.comboIndicator.classList.toggle("crit-ready", !!player.perfectDodgeCrit);
+      dom.comboIndicator.classList.toggle("hidden", cStep === 0 && !player.perfectDodgeCrit);
     }
 
     setText(dom.artifactName, player.getArtifactName());
 
     const swKey = player.getArtifactSpriteKey(0);
-    if (dom.swordIcon._lastKey !== swKey) {
+    if (dom.swordIcon && dom.swordIcon._lastKey !== swKey) {
       dom.swordIcon._lastKey = swKey;
       if (swKey) {
         dom.swordIcon.src = window.GAME_CONFIG.sprites[swKey].src;
@@ -1742,7 +1976,7 @@
       if (i < maxAllowed) return `<span class="eslot empty${selCls}" data-slot="${i}">Ô ${i + 1}</span>`;
       return `<span class="eslot locked" data-slot="${i}" title="Mở khóa ở cảnh giới cao hơn">${lockLabels[i]}</span>`;
     }).join("");
-    if (dom.elemSlots._lastHtml !== slotsHtml) {
+    if (dom.elemSlots && dom.elemSlots._lastHtml !== slotsHtml) {
       dom.elemSlots._lastHtml = slotsHtml;
       dom.elemSlots.innerHTML = slotsHtml;
     }
@@ -1756,9 +1990,9 @@
     } else if (res) {
       setText(dom.resonanceText, `✦ Hợp Bích: ${res.name} (x${res.bonusDmg})${player.isOverRealmWeapon() ? " [Vượt Cảnh x2 Khí]" : ""}`);
     } else if (mainBr) {
-      setText(dom.resonanceText, `Chuột Phải: ${mainBr.skillName}${player.isOverRealmWeapon() ? " [Vượt Cảnh x2 Khí]" : " (Click Ô để đổi mục tiêu Rèn Tẩy)"}`);
+      setText(dom.resonanceText, `Chuột Phải: ${mainBr.skillName}${player.isOverRealmWeapon() ? " [Vượt Cảnh x2 Khí]" : " (Click Ô để chọn mục tiêu Rèn Tẩy)"}`);
     } else {
-      setText(dom.resonanceText, "Tới Tâm Vùng bấm [R] đúc nguyên tố Pháp Bảo");
+      setText(dom.resonanceText, "Tới Tâm Vùng tại 4 Map Tu Luyện bấm [R] đúc Pháp Bảo");
     }
 
     // Thanh Máu Boss / Thủ Lĩnh Đầu Đàn trên đỉnh màn hình
@@ -1778,40 +2012,6 @@
       }
     }
 
-    // Ô Kỹ năng Pháp Bảo Chuột Phải (Đơn hệ hoặc Hợp Bích 2 Hệ)
-    const skTitle = res ? res.shortSkill : (mainBr ? mainBr.shortSkill : "Chân Khí");
-    setText(dom.skillTitle, skTitle);
-    const qiNeed = (window.GAME_CONFIG.skillQiCost || 25) * (player.isOverRealmWeapon() ? 2 : 1);
-    if (player.skillCooldown > 0) {
-      setText(dom.skillCd, `Hồi ${(player.skillCooldown / 1000).toFixed(1)}s`);
-    } else if (player.qi < qiNeed) {
-      setText(dom.skillCd, `Cần ${qiNeed} Khí`);
-    } else {
-      setText(dom.skillCd, `${qiNeed} Khí • Sẵn sàng`);
-    }
-    if (dom.slotSkill) {
-      const clsKey = `${mainElem}|${player.skillCooldown > 0 ? 1 : 0}`;
-      if (dom.slotSkill._lastClsKey !== clsKey) {
-        dom.slotSkill._lastClsKey = clsKey;
-        dom.slotSkill.className = `skill-slot artifact-skill-slot${mainElem !== "none" ? ` elem-${mainElem}` : ""}${player.skillCooldown > 0 ? " on-cd" : ""}`;
-      }
-    }
-
-    // Ô Đại Chiêu [V] Vạn Kiếm Quy Tông (hiện khi đạt Nguyên Anh realmIndex >= 3)
-    if (dom.slotUltimate) {
-      const showUlt = player.realmIndex >= 3;
-      dom.slotUltimate.classList.toggle("hidden", !showUlt);
-      if (showUlt) {
-        dom.slotUltimate.classList.toggle("on-cd", player.ultimateCooldown > 0);
-        setText(
-          dom.ultCd,
-          player.ultimateCooldown > 0
-            ? `Hồi ${(player.ultimateCooldown / 1000).toFixed(1)}s`
-            : (player.qi < 50 ? "Cần 50 Khí" : "50 Khí • Sẵn sàng")
-        );
-      }
-    }
-
     setText(dom.cntHigh, inventory.highMats);
     setText(dom.cntNorm, inventory.normMats);
     setText(dom.cntDmg, inventory.dmgMats);
@@ -1819,24 +2019,8 @@
     setText(dom.cntOre, inventory.ores);
     setText(dom.cntNgodao, player.ngoDaoPoints || 0);
 
-    const selFlag = arrays.getSelectedFlag();
-    setText(dom.flagLabel, selFlag.name);
-    setText(dom.flagCount, `Cờ: ${arrays.flags.length}/12`);
-
-    const biomeMatCnt = inventory.biomeMats?.[biome.id] || 0;
-    const validForgeCnt = biomeMatCnt + (inventory.ores || 0) + (inventory.herbs || 0);
-    setText(dom.forgeStatus, forge.active
-      ? `Nhiệt ${Math.round(forge.heat)}%`
-      : (validForgeCnt >= 1 ? `Sẵn sàng (${validForgeCnt})` : "Cần 1 NL"));
-    setText(
-      dom.dashCd,
-      player.doubleDashWindow > 0 && !player.usedDoubleDash
-        ? "Nhịp 2!"
-        : (player.dashCooldown > 0 ? `${(player.dashCooldown / 1000).toFixed(1)}s` : "Sẵn sàng")
-    );
-
-    const totalElix = (player.elixirs.han || 0) + (player.elixirs.luu || 0) + (player.elixirs.pha || 0) + (player.elixirs.tho || 0);
-    setText(dom.elixirTotal, `Đan: ${totalElix} viên`);
+    // Cập nhật trực tiếp Bảng Trạng Thái (C) theo thời gian thực (2B)
+    renderStatusModalLive(r, curMap, dots, critLbl, res, awk, mainBr, names);
 
     pCtx.imageSmoothingEnabled = false;
     pCtx.clearRect(0, 0, pCanvas.width, pCanvas.height);
@@ -1850,26 +2034,49 @@
       if (img) pCtx.drawImage(img, idx * 48, 0, 48, 48, 0, 0, 72, 72);
     }
 
+    // Mini-Map chỉ vẽ duy nhất Bản Đồ Hiện Tại (1600×1200)
     mCtx.clearRect(0, 0, mCanvas.width, mCanvas.height);
     const sx = mCanvas.width / world.width, sy = mCanvas.height / world.height;
-    for (const b of window.GAME_CONFIG.biomes) {
-      mCtx.fillStyle = b.bgColor;
-      mCtx.fillRect(b.x * sx, b.y * sy, b.w * sx, b.h * sy);
-      mCtx.fillStyle = b.accentColor;
-      mCtx.fillRect(b.heartX * sx - 3, b.heartY * sy - 3, 6, 6);
+    mCtx.fillStyle = curMap.bgColor || "#c8be96";
+    mCtx.fillRect(0, 0, mCanvas.width, mCanvas.height);
+
+    if (curMap.id === "village") {
+      mCtx.fillStyle = "#b8ab8e";
+      mCtx.fillRect(752 * sx, 110 * sy, 96 * sx, 980 * sy);
+      mCtx.fillRect(125 * sx, 552 * sy, 1350 * sx, 96 * sy);
+      mCtx.fillStyle = "#45f0df";
+      mCtx.fillRect(curMap.shrineX * sx - 4, curMap.shrineY * sy - 4, 8, 8);
+    } else if (curMap.heartX && curMap.heartY) {
+      mCtx.fillStyle = curMap.accentColor;
+      mCtx.fillRect(curMap.heartX * sx - 4, curMap.heartY * sy - 4, 8, 8);
     }
-    for (const t of world.tombs) {
+
+    // Vẽ các Cổng chuyển map trên Mini-Map
+    for (const pt of world.portals) {
+      mCtx.fillStyle = pt.color || "#26c9ba";
+      mCtx.fillRect(pt.x * sx - 4, pt.y * sy - 4, 8, 8);
+      mCtx.strokeStyle = "#14100d";
+      mCtx.lineWidth = 1;
+      mCtx.strokeRect(pt.x * sx - 4, pt.y * sy - 4, 8, 8);
+    }
+
+    // Cổ Mộ thuộc map hiện tại
+    for (const t of world.getTombsInCurrentMap()) {
       mCtx.fillStyle = t.opened ? "#777" : "#45f0df";
       mCtx.fillRect(t.x * sx - 3, t.y * sy - 3, 6, 6);
     }
+
+    // Quái trên map hiện tại
     for (const e of enemies) {
       if (e.state === "DEAD") continue;
       mCtx.fillStyle = e.type === "tam_ma" ? "#ff0044" : (e.isAlpha ? "#ffd647" : "#b5281e");
       const dotSz = (e.type === "tam_ma" || e.isAlpha) ? 4 : 3;
       mCtx.fillRect(e.x * sx - dotSz / 2, e.y * sy - dotSz / 2, dotSz, dotSz);
     }
+
+    // Chấm vị trí người chơi
     mCtx.fillStyle = "#14100d";
-    mCtx.fillRect(player.x * sx - 3, player.y * sy - 3, 6, 6);
+    mCtx.fillRect(player.x * sx - 3.5, player.y * sy - 3.5, 7, 7);
     mCtx.fillStyle = "#ffffff";
     mCtx.fillRect(player.x * sx - 1.5, player.y * sy - 1.5, 3, 3);
 
@@ -1904,6 +2111,9 @@
       toastTimer -= dt;
       if (toastTimer <= 0) dom.saveToast?.classList.add("hidden");
     }
+    if (portalCooldown > 0) portalCooldown = Math.max(0, portalCooldown - dt);
+    if (shrineHealCooldown > 0) shrineHealCooldown = Math.max(0, shrineHealCooldown - dt);
+    if (portalBlockMsgTimer > 0) portalBlockMsgTimer = Math.max(0, portalBlockMsgTimer - dt);
 
     if (gameState === "START") {
       elapsed += dt * 0.6;
@@ -1911,8 +2121,30 @@
     }
     if (gameState !== "PLAYING") return;
 
+    // Xử lý hiệu ứng fade mượt 0.25s khi chuyển bản đồ
+    if (mapTransition) {
+      mapTransition.timer += dt;
+      const pct = Math.min(1, mapTransition.timer / mapTransition.halfDur);
+      if (mapTransition.phase === "out") {
+        if (dom.mapFadeOverlay) dom.mapFadeOverlay.style.opacity = pct.toFixed(3);
+        if (mapTransition.timer >= mapTransition.halfDur) {
+          commitMapSwap(mapTransition.targetMap, mapTransition.targetX, mapTransition.targetY);
+          mapTransition.phase = "in";
+          mapTransition.timer = 0;
+        }
+      } else {
+        if (dom.mapFadeOverlay) dom.mapFadeOverlay.style.opacity = (1 - pct).toFixed(3);
+        if (mapTransition.timer >= mapTransition.halfDur) {
+          if (dom.mapFadeOverlay) dom.mapFadeOverlay.style.opacity = "0";
+          mapTransition = null;
+        }
+      }
+      return;
+    }
+
     elapsed += dt;
-    const curBiome = world.getBiomeAt(player.x, player.y);
+    const curBiome = world.getCurrentMap();
+    player.inSafeZone = !!curBiome.isSafeZone;
     player.inThunderBiome = (curBiome.id === "thunder");
 
     if (window.Audio8Bit) {
@@ -1927,6 +2159,28 @@
       meridian.update(dt);
       syncTouchUI();
       return;
+    }
+
+    // Đài Hồi Nguyên tại Làng Tán Tu: tự động hồi 100% HP & 100% Linh Lực (4A)
+    if (world.isNearHealingShrine(player.x, player.y) && shrineHealCooldown <= 0) {
+      if (player.hp < player.maxHp || player.qi < player.maxQi) {
+        player.hp = player.maxHp;
+        player.qi = player.maxQi;
+        shrineHealCooldown = 2.0;
+        if (window.Audio8Bit) window.Audio8Bit.play("heal_shrine");
+        spawnParticles(player.x, player.y - 22, "#45f0df", 20);
+        addFloatText(player.x, player.y - 74, "✦ Đài Hồi Nguyên: Hồi đầy 100% HP & Linh Lực!", "#0d8a81", 14);
+      }
+    }
+
+    // Tự động chuyển Map khi đi chạm vào vòng sáng Cổng (1A)
+    if (portalCooldown <= 0) {
+      const hitPortal = world.getPortalAt(player.x, player.y);
+      if (hitPortal) {
+        if (transitionToMap(hitPortal.targetMap, hitPortal.targetX, hitPortal.targetY, false)) {
+          return;
+        }
+      }
     }
 
     world.updateWeather(dt, (msg, col) => addFloatText(player.x, player.y - 88, msg, col, 14));
@@ -2246,7 +2500,7 @@
         }
       }
 
-      for (const t of world.tombs) {
+      for (const t of world.getTombsInCurrentMap()) {
         if (t.opened || t.sealHp <= 0 || player.hasHitSet.has(t)) continue;
         const hitTomb = (t.x + 28 > hb.x && t.x - 28 < hb.x + hb.w &&
                          t.y + 8 > hb.y && t.y - 46 < hb.y + hb.h);
@@ -2396,7 +2650,7 @@
     resolveEnemySeparation();
     enforceTamMaArena();
 
-    if (aliveNormal < 12) {
+    if (!world.isSafeZone() && aliveNormal < 5) {
       maintainBiomePopulation(false);
     }
 
@@ -2651,7 +2905,7 @@
     const list = [];
     for (const o of world.objects) if (o.alive) list.push({ y: o.y, draw: () => o.draw(ctx, elapsed, player, debugMode) });
     for (const d of drops) if (!d.collected) list.push({ y: d.y, draw: () => d.draw(ctx, elapsed) });
-    for (const t of world.tombs) list.push({ y: t.y, draw: () => world.drawTomb(ctx, t, elapsed, debugMode) });
+    for (const t of world.getTombsInCurrentMap()) list.push({ y: t.y, draw: () => world.drawTomb(ctx, t, elapsed, debugMode) });
     if (forge.active) list.push({ y: forge.y, draw: () => forge.draw(ctx, player, elapsed) });
     for (const e of enemies) if (e.state !== "DEAD") list.push({ y: e.y, draw: () => e.draw(ctx, debugMode, player) });
     list.push({ y: player.y, draw: () => player.draw(ctx, debugMode, forceMed) });
@@ -2784,6 +3038,8 @@
       tribulationRings,
       camera,
       debugMode,
+      statusOpen,
+      currentMapId: world?.currentMapId || "village",
       tamMaBoss,
       tamMaArena
     }),
@@ -2793,6 +3049,10 @@
     openPause,
     closePause,
     switchPauseTab,
+    openStatusModal,
+    closeStatusModal,
+    toggleStatusModal,
+    transitionToMap,
     saveCurrentRun,
     craftElixir,
     upgradeDaoTalent,

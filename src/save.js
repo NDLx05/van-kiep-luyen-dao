@@ -99,10 +99,28 @@ window.SaveSystem = (() => {
     }
   }
 
+  function inferLegacyMapAndPos(x, y) {
+    const px = Number(x) || 560;
+    const py = Number(y) || 480;
+    let mapId = "wood";
+    let lx = px, ly = py;
+    if (px >= 1200 && py < 800) { mapId = "ice"; lx = px - 1200; ly = py; }
+    else if (px < 1200 && py >= 800) { mapId = "fire"; lx = px; ly = py - 800; }
+    else if (px >= 1200 && py >= 800) { mapId = "thunder"; lx = px - 1200; ly = py - 800; }
+    const nx = Math.max(120, Math.min(1480, Math.round((lx / 1200) * 1600)));
+    const ny = Math.max(120, Math.min(1080, Math.round((ly / 800) * 1200)));
+    return { mapId, x: nx, y: ny };
+  }
+
   function loadTombs(slot = activeSlot) {
     try {
       const raw = JSON.parse(localStorage.getItem(keysFor(slot).tombs) || "[]");
-      return Array.isArray(raw) ? raw : [];
+      if (!Array.isArray(raw)) return [];
+      return raw.map(t => {
+        if (t && t.mapId && window.GAME_CONFIG?.maps?.[t.mapId]) return t;
+        const mig = inferLegacyMapAndPos(t?.x, t?.y);
+        return { ...t, mapId: mig.mapId, x: mig.x, y: mig.y };
+      });
     } catch {
       return [];
     }
@@ -122,7 +140,7 @@ window.SaveSystem = (() => {
       const raw = localStorage.getItem(keysFor(slot).save);
       if (!raw) return false;
       const parsed = JSON.parse(raw);
-      return !!(parsed && (parsed.version === 1 || parsed.version === 2) && parsed.player);
+      return !!(parsed && (parsed.version === 1 || parsed.version === 2 || parsed.version === 3) && parsed.player);
     } catch {
       return false;
     }
@@ -134,6 +152,15 @@ window.SaveSystem = (() => {
       if (!raw) return null;
       const data = JSON.parse(raw);
       if (!data || !data.player) return null;
+
+      // Tự động di trú bản lưu cũ (v1/v2 bản đồ 2×2) sang hệ Multi-Map 1600×1200
+      if (!data.currentMapId || !window.GAME_CONFIG?.maps?.[data.currentMapId]) {
+        const mig = inferLegacyMapAndPos(data.player.x, data.player.y);
+        data.currentMapId = mig.mapId;
+        data.player.x = mig.x;
+        data.player.y = mig.y;
+        data.migratedFrom2x2 = true;
+      }
       return data;
     } catch {
       return null;
@@ -159,11 +186,14 @@ window.SaveSystem = (() => {
       const realm = window.GAME_CONFIG.realms[p.realmIndex]?.name || "Luyện Khí";
       const mainElem = p.weaponSlots?.[0];
       const elemNames = { wood: "Độc Mộc", ice: "Hàn Băng", fire: "Địa Hỏa", thunder: "Thiên Lôi" };
+      const mapCfg = window.GAME_CONFIG.maps?.[data.currentMapId || "village"];
       return {
         slot,
         hasSave: true,
         lifeNumber: p.lifeNumber || 1,
         realmName: realm,
+        mapId: data.currentMapId || "village",
+        mapName: mapCfg ? mapCfg.shortName : "Làng Tán Tu",
         lifespan: Math.ceil(p.lifespan || 0),
         weaponTag: mainElem ? elemNames[mainElem] : "Phôi Kiếm",
         ngoDaoPoints: Math.max(meta.ngoDaoPoints || 0, p.ngoDaoPoints || 0),
@@ -183,9 +213,12 @@ window.SaveSystem = (() => {
 
   function saveGame(state, slot = activeSlot) {
     try {
+      const curMapId = state.world?.currentMapId || "village";
+      const mapObjects = state.world?.exportAllMapObjects ? state.world.exportAllMapObjects() : {};
       const payload = {
-        version: 2,
+        version: 3,
         slot,
+        currentMapId: curMapId,
         savedAt: new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" }),
         elapsed: state.elapsed || 0,
         player: {
@@ -219,14 +252,8 @@ window.SaveSystem = (() => {
           }
         },
         world: {
-          objects: state.world.objects.map(o => ({
-            kind: o.kind,
-            x: Math.round(o.x),
-            y: Math.round(o.y),
-            biomeId: o.biomeId,
-            hp: o.hp,
-            alive: o.alive
-          })),
+          currentMapId: curMapId,
+          mapObjects,
           weather: { ...state.world.weather }
         },
         flags: state.arrays.flags.map(f => ({

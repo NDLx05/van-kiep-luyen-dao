@@ -396,24 +396,34 @@ window.TouchControls = (() => {
       }
     }
 
-    // 4. Cổ Mộ Tiền Kiếp -> [G] Mở Cổ Mộ
-    if (Array.isArray(world.tombs)) {
-      for (const t of world.tombs) {
-        if (!t.opened && Math.hypot(player.x - t.x, player.y - t.y) < 110) {
-          return {
-            mode: "interact",
-            title: t.sealHp <= 0 ? "⚰ [G] Mở Cổ Mộ" : "⚔ [G] Cổ Mộ (Ấn)",
-            sub: t.sealHp <= 0 ? `Kế thừa Kiếp #${t.lifeNum}` : `Phá ấn: ${Math.ceil(t.sealHp)} HP`,
-            urgent: t.sealHp <= 0,
-            disabled: false
-          };
-        }
+    // 4. Cổ Mộ Tiền Kiếp trên map hiện tại -> [G] Mở Cổ Mộ
+    const mapTombs = world.getTombsInCurrentMap ? world.getTombsInCurrentMap() : (world.tombs || []);
+    for (const t of mapTombs) {
+      if (!t.opened && Math.hypot(player.x - t.x, player.y - t.y) < 110) {
+        return {
+          mode: "interact",
+          title: t.sealHp <= 0 ? "⚰ [G] Mở Cổ Mộ" : "⚔ [G] Cổ Mộ (Ấn)",
+          sub: t.sealHp <= 0 ? `Kế thừa Kiếp #${t.lifeNum}` : `Phá ấn: ${Math.ceil(t.sealHp)} HP`,
+          urgent: t.sealHp <= 0,
+          disabled: false
+        };
       }
     }
 
-    // 5. Đứng gần Tâm Vùng Địa Thế -> [R] Dựng Lò Luyện Khí
+    // 5. Lò Đan Làng tại Làng Tán Tu -> [G] Mở nhanh Đan Lô
+    if (world.isNearVillageAlchemy && world.isNearVillageAlchemy(player.x, player.y)) {
+      return {
+        mode: "interact",
+        title: "⚗ [G] Lò Đan Làng",
+        sub: "Điều chế Đan Dược",
+        urgent: true,
+        disabled: false
+      };
+    }
+
+    // 6. Đứng gần Tâm Vùng Địa Thế -> [R] Dựng Lò Luyện Khí
     const biome = world.getBiomeAt(player.x, player.y);
-    if (biome && Math.hypot(player.x - biome.heartX, player.y - biome.heartY) <= 145) {
+    if (biome && !biome.isSafeZone && biome.heartX && Math.hypot(player.x - biome.heartX, player.y - biome.heartY) <= 145) {
       return {
         mode: "start_forge",
         title: "⚗ [R] Dựng Lò",

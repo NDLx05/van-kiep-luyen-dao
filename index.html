@@ -40,29 +40,18 @@
           <span id="exp-val" class="num">0/100</span>
         </div>
         <div class="btn-row">
+          <button id="btn-status" class="px-btn small" title="Mở Bảng Trạng Thái & Pháp Bảo (C)">📜 Trạng Thái (C)</button>
           <button id="btn-breakthrough" class="px-btn disabled" disabled>✦ Đột Phá (B)</button>
-          <button id="btn-meditate" class="px-btn small" title="Tọa Thiền hồi nhanh Linh Lực (M)">🧘 Thiền (M)</button>
-          <button id="btn-reincarnate" class="px-btn danger" title="Tọa hóa để lại Cổ Mộ cho kiếp sau">☠ Tọa Hóa</button>
+          <button id="btn-meditate" class="px-btn small" title="Tọa Thiền hồi nhanh Linh Lực (M)">🧘 Thiền</button>
+          <button id="btn-reincarnate" class="px-btn danger" title="Tọa hóa để lại Cổ Mộ cho kiếp sau">☠</button>
         </div>
       </div>
     </div>
 
-    <!-- HUD TRÊN GIỮA: Vùng Địa Thế, Bản Mệnh Pháp Bảo (Click chọn Ô Rèn Tẩy) & Nhịp Tam Thức -->
-    <div id="hud-top-center" class="pixel-panel hud-el">
-      <div class="top-center-head">
-        <span id="biome-banner">Rừng Cổ Thụ &amp; Đầm Lầy Độc</span>
-        <span id="combo-indicator" class="combo-pill" title="Chuỗi Tam Thức Liên Hoàn (Nhịp 3 +35% ST)">Tam Thức: ○○○</span>
-      </div>
-      <div class="artifact-row">
-        <img id="sword-icon" class="sword-hud-icon hidden" alt="Kiếm" src="assets/props/sword_wood.png" />
-        <span class="art-name" id="artifact-name">Phôi Kiếm Sắt Thô</span>
-        <div class="elem-slots" id="elem-slots" title="Click vào Ô 1 / 2 / 3 để chỉ định Ô muốn Rèn Tẩy lần tới">
-          <span class="eslot empty" data-slot="0">Ô 1</span>
-          <span class="eslot locked" data-slot="1">🔒KĐ</span>
-          <span class="eslot locked" data-slot="2">🔒NA</span>
-        </div>
-      </div>
-      <div id="resonance-text" class="resonance-tag">Tới Tâm Vùng bấm [R] đúc nguyên tố Pháp Bảo</div>
+    <!-- NHÃN BẢN ĐỒ GỌN NHẸ Ở GIỮA TRÊN (3A: Tên Map + Nhịp Tam Thức khi combat) -->
+    <div id="map-pill" class="pixel-panel hud-el">
+      <span id="biome-banner">✦ Làng Tán Tu (Vùng An Toàn)</span>
+      <span id="combo-indicator" class="combo-pill hidden" title="Chuỗi Tam Thức Liên Hoàn (Nhịp 3 +35% ST)">Tam Thức: ○○○</span>
     </div>
 
     <!-- THANH MÁU BOSS TÂM MA / ĐỘ KIẾP / THỦ LĨNH ĐẦU ĐÀN -->
@@ -76,7 +65,7 @@
       </div>
     </div>
 
-    <!-- HUD TRÊN PHẢI: Mini-Map 4 Vùng, Hành Trang & Nút Âm Thanh / Tạm Dừng -->
+    <!-- HUD TRÊN PHẢI: Mini-Map Bản Đồ Hiện Tại, Hành Trang & Nút Âm Thanh / Tạm Dừng -->
     <div id="hud-top-right" class="pixel-panel hud-el">
       <div class="panel-head">
         <span id="slot-badge-hud">Khe #1</span>
@@ -100,58 +89,72 @@
       <div id="loot-log"></div>
     </div>
 
-    <!-- HUD DƯỚI GIỮA: 3 Thế Đánh + Chuột Phải + [V] Vạn Kiếm + Trận Kỳ + Lò Rèn + Lướt + ESC -->
-    <div id="hud-bottom" class="pixel-panel hud-el">
-      <div class="skill-bar">
-        <div class="skill-slot active" data-stance="slash" id="slot-slash">
-          <kbd>J / 1</kbd>
-          <div class="sk-title">CẮT</div>
-          <div class="sk-sub">Quét 120°</div>
+    <!-- LỚP FADE CHUYỂN CẢNH 0.25s GIỮA 5 BẢN ĐỒ -->
+    <div id="map-fade-overlay" aria-hidden="true"></div>
+
+    <!-- BẢNG TRẠNG THÁI NHÂN VẬT & PHÁP BẢO (PHÍM C — REAL-TIME 2B) -->
+    <div id="status-modal" class="status-floating hidden" aria-label="Bảng Trạng Thái">
+      <div class="status-box pixel-panel giay-do-sheet">
+        <div class="status-header">
+          <h2>📜 TRẠNG THÁI TU SĨ &amp; BẢN MỆNH PHÁP BẢO (C)</h2>
+          <button type="button" id="btn-close-status" class="px-btn danger small">✖ Đóng (C)</button>
         </div>
-        <div class="skill-slot" data-stance="thrust" id="slot-thrust">
-          <kbd>K / 2</kbd>
-          <div class="sk-title">ĐÂM</div>
-          <div class="sk-sub">Xuyên lõi</div>
+        <div class="status-grid">
+          <div class="status-col">
+            <div class="sub-box status-identity">
+              <div class="st-portrait-wrap">
+                <canvas id="statusPortraitCanvas" width="64" height="64"></canvas>
+                <div id="st-age-badge">Thanh Niên</div>
+              </div>
+              <div class="st-id-lines">
+                <div><b id="st-realm">Luyện Khí</b> • <span id="st-life">Kiếp #1</span></div>
+                <div class="st-sub">Thọ Nguyên: <b id="st-lifespan">60/60 năm</b></div>
+                <div class="st-sub">Nội tại Tuổi: <i id="st-age-passive">Lướt Nhịp Đôi &amp; +10% Tốc đánh</i></div>
+              </div>
+            </div>
+
+            <div class="sub-box">
+              <h3>⚔ Chỉ Số Tu Luyện</h3>
+              <div class="st-stat-grid">
+                <div>HP: <b id="st-hp">100/100</b></div>
+                <div>Linh Lực: <b id="st-qi">60/60</b></div>
+                <div>Tu Vi: <b id="st-exp">0/100</b></div>
+                <div>Sát Thương Kiếm: <b id="st-dmg">24</b></div>
+                <div>Tốc Chạy: <b id="st-spd">180 / 245</b></div>
+                <div>Tam Thức: <b id="st-combo">○○○</b></div>
+              </div>
+            </div>
+
+            <div class="sub-box">
+              <h3>🎒 Nguyên Liệu &amp; Tàn Quyển Kế Thừa</h3>
+              <div id="st-mats-summary" class="mat-pill-bar"></div>
+              <div id="st-scrolls-list" class="st-sub">Chưa thu thập Tàn Quyển Cổ Mộ</div>
+            </div>
+          </div>
+
+          <div class="status-col">
+            <div class="sub-box">
+              <h3>🗡 Bản Mệnh Pháp Bảo &amp; Chọn Ô Rèn Tẩy</h3>
+              <div class="artifact-row" style="justify-content:flex-start; margin-bottom:6px;">
+                <img id="sword-icon" class="sword-hud-icon hidden" alt="Kiếm" src="assets/props/sword_wood.png" />
+                <span class="art-name" id="artifact-name">Phôi Kiếm Sắt Thô</span>
+              </div>
+              <div class="st-sub" style="margin-bottom:4px;">Click vào <b>Ô 1 / Ô 2 / Ô 3</b> bên dưới để chọn khe muốn Tẩy Luyện khi dựng Lò:</div>
+              <div class="elem-slots" id="elem-slots" style="justify-content:flex-start; margin-bottom:6px;">
+                <span class="eslot empty" data-slot="0">Ô 1</span>
+                <span class="eslot locked" data-slot="1">🔒KĐ</span>
+                <span class="eslot locked" data-slot="2">🔒NA</span>
+              </div>
+              <div id="resonance-text" class="resonance-tag" style="text-align:left;">Tới Tâm Vùng bấm [R] đúc nguyên tố Pháp Bảo</div>
+            </div>
+
+            <div class="sub-box">
+              <h3>⚡ Tuyệt Kỹ &amp; Đại Chiêu Pháp Bảo</h3>
+              <div id="st-skill-detail" class="detail-lines"></div>
+              <div id="st-ult-detail" class="detail-lines" style="margin-top:4px;"></div>
+            </div>
+          </div>
         </div>
-        <div class="skill-slot" data-stance="slam" id="slot-slam">
-          <kbd>L / 3</kbd>
-          <div class="sk-title">ĐẬP</div>
-          <div class="sk-sub">Phá giáp</div>
-        </div>
-        <div class="skill-slot artifact-skill-slot" id="slot-skill" title="Chuột Phải: Tuyệt Kỹ Pháp Bảo / Hợp Bích 2 Hệ (25 Khí, Hồi 4s)">
-          <kbd>Chuột Phải</kbd>
-          <div class="sk-title" id="skill-title">Chân Khí</div>
-          <div class="sk-sub" id="skill-cd">25 Khí • Sẵn sàng</div>
-        </div>
-        <div class="skill-slot ultimate-slot hidden" id="slot-ultimate" title="Phím V: Đại Chiêu Nguyên Anh — Vạn Kiếm Quy Tông (50 Khí, Hồi 18s)">
-          <kbd>V</kbd>
-          <div class="sk-title">Vạn Kiếm</div>
-          <div class="sk-sub" id="ult-cd">50 Khí • Sẵn sàng</div>
-        </div>
-        <div class="skill-slot" id="slot-flag" title="Q: Đổi cờ | E: Cắm cờ | Z: Thu hồi cờ hoàn 50% Khí">
-          <kbd>E/Q/Z</kbd>
-          <div class="sk-title" id="flag-label">Độc Mộc Kỳ</div>
-          <div class="sk-sub" id="flag-count">Cờ: 0/12</div>
-        </div>
-        <div class="skill-slot" id="slot-forge" title="Tới Tâm Vùng bấm R dựng Lò (tốn 1 NL vùng / Quặng / Thảo), F Áp Hỏa">
-          <kbd>R / F</kbd>
-          <div class="sk-title">Luyện Khí</div>
-          <div class="sk-sub" id="forge-status">Cần 1 NL</div>
-        </div>
-        <div class="skill-slot" id="slot-dash" title="Lướt né đòn, Cắt thu chiêu & Lướt Phản Kích (+12 Khí + Tất Bạo)">
-          <kbd>SPACE</kbd>
-          <div class="sk-title">Lướt Né</div>
-          <div class="sk-sub" id="dash-cd">Sẵn sàng</div>
-        </div>
-        <div class="skill-slot" id="slot-alchemy" title="Tạm Dừng, Khắc Chế, Đạo Quả & Đan Lô (ESC)">
-          <kbd>ESC</kbd>
-          <div class="sk-title">Tạm Dừng</div>
-          <div class="sk-sub" id="elixir-total">Đan: 3 viên</div>
-        </div>
-      </div>
-      <div class="controls-bar">
-        <b>WASD/Shift:</b> Đi/Chạy | <b>Click Trái/JKL:</b> Tam Thức 4 hướng | <b>Chuột Phải:</b> Tuyệt Kỹ | <b>V:</b> Vạn Kiếm |
-        <b>SPACE:</b> Lướt Phản Kích | <b>Q/E/Z:</b> Đổi/Cắm/Thu Cờ | <b>R/F:</b> Lò/Áp Hỏa | <b>G:</b> Hái/Nhổ Sâm/Mộ | <b>ESC:</b> Menu
       </div>
     </div>
 
@@ -331,8 +334,9 @@
                 <div><kbd>V</kbd> : Đại Chiêu Vạn Kiếm (Nguyên Anh)</div>
                 <div><kbd>SPACE</kbd> : Lướt Né &amp; Lướt Phản Kích (+12 Khí)</div>
                 <div><kbd>Q</kbd> / <kbd>E</kbd> / <kbd>Z</kbd> : Đổi / Cắm / Thu Hồi Cờ</div>
-                <div><kbd>R</kbd> / <kbd>F</kbd> : Dựng Lò (Chọn Ô HUD) / Áp Hỏa</div>
-                <div><kbd>G</kbd> / <kbd>M</kbd> / <kbd>ESC</kbd> : Hái-Nhổ Sâm-Mộ / Thiền / Pause</div>
+                <div><kbd>R</kbd> / <kbd>F</kbd> : Dựng Lò (Chọn Ô ở bảng C) / Áp Hỏa</div>
+                <div><kbd>G</kbd> / <kbd>M</kbd> / <kbd>C</kbd> : Hái-Mộ-Lò Đan / Thiền / Trạng Thái</div>
+                <div><kbd>ESC</kbd> / <kbd>B</kbd> : Menu Tạm Dừng / Đột Phá Kinh Mạch</div>
               </div>
             </div>
 

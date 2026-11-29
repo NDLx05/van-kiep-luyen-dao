@@ -89,6 +89,7 @@ window.Player = class Player {
     this.isMakingNoise = false;
     this.terrainSpeedMult = 1.0;
     this.inThunderBiome = false;
+    this.inSafeZone = false;
   }
 
   getRealm() {
@@ -134,6 +135,19 @@ window.Player = class Player {
 
   getAgeLabel() {
     return { young: "Thanh Niên", middle: "Trung Niên", elder: "Lão Niên" }[this.getAgeTier()];
+  }
+
+  getAgePassiveText() {
+    const t = this.getAgeTier();
+    if (t === "young") return "Lướt Nhịp Đôi & +10% Tốc đánh";
+    if (t === "middle") return "Chấn Khí Gom Trận (Nhịp 3 / Cắm Cờ) & +15% Luyện Khí";
+    return "+30% Chí Mạng, +25% Hồi Khí & Chí Mạng phóng Kiếm Khí";
+  }
+
+  getEffectiveMoveSpeed(running = false) {
+    const ageSpd = this.getAgeTier() === "elder" ? 0.90 : 1.0;
+    const scrollSpd = this.hasScroll("thanHanh") ? 1.08 : 1.0;
+    return Math.round((running ? 245 : 180) * ageSpd * scrollSpd * (this.terrainSpeedMult || 1.0));
   }
 
   getEffectiveMaxHp() {
@@ -563,7 +577,9 @@ window.Player = class Player {
       this.meditateCycle += dt * 5.8;
     }
 
-    this.lifespan = Math.max(0, this.lifespan - dt * 0.05);
+    if (!this.inSafeZone) {
+      this.lifespan = Math.max(0, this.lifespan - dt * 0.05);
+    }
 
     if (this.dashCooldown > 0) this.dashCooldown = Math.max(0, this.dashCooldown - dtMs);
     if (this.doubleDashWindow > 0) {

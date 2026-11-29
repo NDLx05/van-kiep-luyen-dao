@@ -1670,16 +1670,185 @@ body.touch-active #hud-bottom { display: none !important; }
 }
 
 @media (max-width: 560px) {
-  #hud-top-center {
-    top: 104px;
-    left: 6px;
-    right: 6px;
-    max-width: calc(100vw - 12px);
+  #map-pill {
+    top: 102px;
+    left: 50%;
+    transform: translateX(-50%);
+    max-width: calc(100vw - 16px);
   }
   #boss-hud {
-    top: 152px;
+    top: 134px;
     max-width: calc(100vw - 16px);
   }
 }
+
+/* ============================================================================
+   NHÃN BẢN ĐỒ GỌN NHẸ (#map-pill), FADE CHUYỂN MAP & BẢNG TRẠNG THÁI (#status-modal)
+   ============================================================================ */
+#map-pill {
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px;
+  width: max-content;
+  max-width: 44vw;
+  z-index: 11;
+}
+
+#boss-hud {
+  top: 52px;
+}
+#save-toast {
+  top: 96px;
+}
+
+#map-fade-overlay {
+  position: fixed;
+  inset: 0;
+  background: #0d0a08;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 55;
+  transition: opacity 0.12s linear;
+}
+
+/* Bảng Trạng Thái (C) — Real-time floating panel (không chặn khung nền chạy thời gian thực) */
+.status-floating {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 58;
+  padding: 12px;
+}
+.status-box {
+  position: relative;
+  pointer-events: auto;
+  width: 760px;
+  max-width: 94vw;
+  max-height: 88dvh;
+  overflow-y: auto;
+  padding: 12px 16px;
+  text-align: left;
+  touch-action: pan-y;
+}
+.status-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 3px solid #1b140e;
+  padding-bottom: 6px;
+  margin-bottom: 10px;
+  gap: 8px;
+}
+.status-header h2 {
+  margin: 0;
+  font-size: 15px;
+  color: #4a2806;
+}
+.status-grid {
+  display: grid;
+  grid-template-columns: 1.05fr 1fr;
+  gap: 10px;
+}
+.status-col {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.status-identity {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.st-portrait-wrap {
+  position: relative;
+  width: 66px;
+  height: 66px;
+  border: 2px solid #1b140e;
+  background: #c9b592;
+  flex-shrink: 0;
+}
+#statusPortraitCanvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+#st-age-badge {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background: #1b140e;
+  color: #f2e2c2;
+  font-size: 8.5px;
+  font-weight: 800;
+  text-align: center;
+}
+.st-id-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 12px;
+}
+.st-sub {
+  font-size: 10.5px;
+  color: #3a2a1a;
+  line-height: 1.38;
+}
+.st-stat-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 10px;
+  font-size: 11px;
+}
+
+@media (max-height: 500px), (max-width: 950px) {
+  #hud-top-left {
+    width: 244px;
+  }
+  #map-pill {
+    top: max(5px, env(safe-area-inset-top));
+    left: 254px;
+    right: 158px;
+    transform: none;
+    margin: 0 auto;
+    width: fit-content;
+    max-width: calc(100vw - 418px);
+    padding: 3px 8px;
+    gap: 5px;
+  }
+  #boss-hud {
+    top: 38px;
+  }
+  #save-toast {
+    top: 74px;
+  }
+  .status-box {
+    width: min(94vw, 720px);
+    max-height: 90dvh;
+    padding: 8px 11px;
+  }
+  .status-header {
+    padding-bottom: 4px;
+    margin-bottom: 6px;
+  }
+  .status-header h2 { font-size: 12.5px; }
+  .status-grid { gap: 7px; }
+  .st-portrait-wrap { width: 50px; height: 50px; }
+  .st-id-lines { font-size: 10.5px; }
+  .st-stat-grid { font-size: 9.5px; }
+}
+@media (max-width: 680px) {
+  .status-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 
 

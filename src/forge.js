@@ -52,6 +52,9 @@ window.ForgeSystem = class ForgeSystem {
 
   start(player, biome, inventory) {
     if (this.active) return { ok: false, msg: "Lò Đồng đang rèn!" };
+    if (!biome || biome.isSafeZone || !biome.heartX) {
+      return { ok: false, msg: "Làng Tán Tu là vùng an toàn — hãy qua 4 Cổng Tu Luyện để dựng Lò!" };
+    }
     const dist = Math.hypot(player.x - biome.heartX, player.y - biome.heartY);
     if (dist > 145) return { ok: false, msg: `Hãy tới gần ${biome.heartName} để dựng Lò!` };
 
