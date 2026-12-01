@@ -46,6 +46,9 @@ window.WorldObject = class WorldObject {
 
     if (this.hp <= 0) {
       this.alive = false;
+      if (this.biomeId !== "sandbox" && this.biomeId !== "village") {
+        this.respawnTimer = 120;
+      }
       return { destroyed: true, damage: dmg, weakHit: mult > 1, drop: this.drop };
     }
     return { destroyed: false, damage: dmg, weakHit: mult > 1 };
@@ -54,11 +57,31 @@ window.WorldObject = class WorldObject {
   harvest() {
     if (!this.alive || !this.interactable) return null;
     this.alive = false;
+    if (this.biomeId !== "sandbox" && this.biomeId !== "village") {
+      this.respawnTimer = 120;
+    }
     return this.drop;
   }
 
-  update(dt) {
-    if (!this.alive) return;
+  update(dt, player = null) {
+    if (!this.alive) {
+      if (this.respawnTimer > 0 && this.biomeId !== "sandbox" && this.biomeId !== "village") {
+        this.respawnTimer -= dt;
+        if (this.respawnTimer <= 0) {
+          const safeDist = !this.solid || !player || Math.hypot(player.x - this.x, player.y - this.y) > (this.colRadius + 42);
+          if (safeDist) {
+            this.alive = true;
+            this.hp = this.maxHp;
+            this.respawnTimer = 0;
+            this.recoilX = 0;
+            this.recoilY = 0;
+          } else {
+            this.respawnTimer = 3.0;
+          }
+        }
+      }
+      return;
+    }
     const dtMs = dt * 1000;
     if (this.flashTimer > 0) this.flashTimer = Math.max(0, this.flashTimer - dtMs);
     if (this.hitstopTimer > 0) {
@@ -208,7 +231,9 @@ window.GroundDrop = class GroundDrop {
   draw(ctx, time) {
     if (this.collected) return;
     const bob = this.z === 0 ? Math.sin(time * 6 + this.x) * 3 : 0;
-    const isHigh = this.data.quality === "high";
+    const isGear = this.data.kind === "gear_drop";
+    const gearRarity = this.data.gearItem?.rarity || "common";
+    const isHigh = this.data.quality === "high" || (isGear && (gearRarity === "earth" || gearRarity === "heaven"));
     const isDamaged = this.data.quality === "damaged";
     const col = this.data.color || (isHigh ? "#ffd647" : (isDamaged ? "#9e3b33" : "#3ce8c8"));
 
@@ -236,13 +261,25 @@ window.GroundDrop = class GroundDrop {
     ctx.fill();
     ctx.globalAlpha = 1;
 
-    ctx.fillStyle = "#14100d";
-    ctx.fillRect(-7, -17 - this.z + bob, 14, 14);
-    ctx.fillStyle = col;
-    ctx.fillRect(-5, -15 - this.z + bob, 10, 10);
-    if (!isDamaged) {
-      ctx.fillStyle = "#ffffff";
-      ctx.fillRect(-3, -13 - this.z + bob, 3, 3);
+    if (isGear) {
+      // Hộp Bảo Giáp 8-bit lấp lánh trên mặt đất
+      ctx.fillStyle = "#14100d";
+      ctx.fillRect(-9, -19 - this.z + bob, 18, 16);
+      ctx.fillStyle = col;
+      ctx.fillRect(-7, -17 - this.z + bob, 14, 12);
+      ctx.fillStyle = "#1b140e";
+      ctx.fillRect(-7, -12 - this.z + bob, 14, 2);
+      ctx.fillStyle = "#fff8dc";
+      ctx.fillRect(-2, -14 - this.z + bob, 4, 4);
+    } else {
+      ctx.fillStyle = "#14100d";
+      ctx.fillRect(-7, -17 - this.z + bob, 14, 14);
+      ctx.fillStyle = col;
+      ctx.fillRect(-5, -15 - this.z + bob, 10, 10);
+      if (!isDamaged) {
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(-3, -13 - this.z + bob, 3, 3);
+      }
     }
     ctx.restore();
   }

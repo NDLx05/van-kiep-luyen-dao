@@ -1,0 +1,16 @@
+{
+  "name": "van-kiep-luyen-dao",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Vạn Kiếp Luyện Đạo — HTML5 Canvas ARPG",
+  "scripts": {
+    "start": "node tools/serve.cjs",
+    "test": "node --test tests/*.test.cjs",
+    "test:browser": "playwright test",
+    "check": "node tools/check-project.cjs",
+    "scan:secrets": "node tools/scan-secrets.cjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1"
+  }
+}

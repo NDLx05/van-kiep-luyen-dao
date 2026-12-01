@@ -14,3 +14,19 @@ __pycache__/
 Thumbs.db
 .vscode/
 .idea/
+
+# Công cụ phát triển, kết quả kiểm thử và bản đóng gói cục bộ
+node_modules/
+test-results/
+playwright-report/
+.qa/
+van-kiep-luyen-dao-web.zip
+
+# Thông tin xác thực cục bộ không được đưa lên GitHub
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+credentials*.json
+service-account*.json

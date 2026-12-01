@@ -19,6 +19,7 @@ window.MeridianGame = class MeridianGame {
     this.heat = 0;
     this.slowTimer = 0;
     this.bonusLifespan = 0;
+    this.goldenHits = 0;
     this.thoUsed = false;
     this.feedbackText = "";
     this.feedbackColor = "#ffd647";
@@ -40,10 +41,13 @@ window.MeridianGame = class MeridianGame {
       }, { passive: false });
       pulseBtn.onclick = () => this.pulse();
     }
-    document.getElementById("btn-cancel-meridian").onclick = () => {
-      if (window.Audio8Bit) window.Audio8Bit.play("ui_click");
-      this.close();
-    };
+    const cancelBtn = document.getElementById("btn-cancel-meridian");
+    if (cancelBtn) {
+      cancelBtn.onclick = () => {
+        if (window.Audio8Bit) window.Audio8Bit.play("ui_click");
+        this.cancel();
+      };
+    }
     ["han", "luu", "pha", "tho"].forEach(id => {
       const btn = document.getElementById(`elix-${id}`);
       if (!btn) return;
@@ -54,6 +58,13 @@ window.MeridianGame = class MeridianGame {
       }, { passive: false });
       btn.onclick = () => this.useElixir(id);
     });
+  }
+
+  cancel() {
+    if (this.player && this.player.state === "MEDITATING") {
+      this.player.state = "IDLE";
+    }
+    this.close();
   }
 
   useElixir(id) {
@@ -67,20 +78,20 @@ window.MeridianGame = class MeridianGame {
 
     if (id === "han") {
       this.heat = Math.max(0, this.heat - 35);
-      this.feedbackText = "❄ Hàn Tức Đan: -35% Nhiệt Kinh Mạch!";
+      this.feedbackText = "❄ [1] Hàn Tức Đan: -35% Nhiệt Kinh Mạch!";
       this.feedbackColor = "#4de3ff";
     } else if (id === "luu") {
       this.slowTimer = 4.0;
-      this.feedbackText = "💧 Lưu Khí Đan: Dòng Chân Khí chậm lại 4s!";
+      this.feedbackText = "💧 [2] Lưu Khí Đan: Dòng Chân Khí chậm lại 4s!";
       this.feedbackColor = "#45f0df";
     } else if (id === "pha") {
-      this.feedbackText = "⚡ Phá Chướng Đan: Khai thông ngay 1 Huyệt Đạo!";
+      this.feedbackText = "⚡ [3] Phá Chướng Đan: Khai thông ngay 1 Huyệt Đạo!";
       this.feedbackColor = "#ffd647";
       this.clearNode();
     } else if (id === "tho") {
       this.bonusLifespan += 10;
       this.thoUsed = true;
-      this.feedbackText = "🌿 Dưỡng Thọ Đan: +10 Năm Thọ khi Đột Phá!";
+      this.feedbackText = "🌿 [4] Dưỡng Thọ Đan: +10 Năm Thọ khi Đột Phá!";
       this.feedbackColor = "#52eb6a";
     }
     this.refreshElixirButtons();
@@ -89,10 +100,10 @@ window.MeridianGame = class MeridianGame {
   refreshElixirButtons() {
     if (!this.player) return;
     const map = [
-      { id: "han", elId: "elix-han", label: "Hàn Tức (-35% Nhiệt)" },
-      { id: "luu", elId: "elix-luu", label: "Lưu Khí (Chậm 4s)" },
-      { id: "pha", elId: "elix-pha", label: "Phá Chướng (+1 Huyệt)" },
-      { id: "tho", elId: "elix-tho", label: "Dưỡng Thọ (+10 Năm)" }
+      { id: "han", elId: "elix-han", label: "[1] Hàn Tức (-35% Nhiệt)" },
+      { id: "luu", elId: "elix-luu", label: "[2] Lưu Khí (Chậm 4s)" },
+      { id: "pha", elId: "elix-pha", label: "[3] Phá Chướng (+1 Huyệt)" },
+      { id: "tho", elId: "elix-tho", label: "[4] Dưỡng Thọ (+10 Năm)" }
     ];
     for (const m of map) {
       const btn = document.getElementById(m.elId);
@@ -114,6 +125,7 @@ window.MeridianGame = class MeridianGame {
     this.player = player;
     this.active = true;
     this.nodesCleared = 0;
+    this.goldenHits = 0;
     this.heat = 0;
     this.pos = 0.08;
     this.dir = 1;
@@ -124,7 +136,7 @@ window.MeridianGame = class MeridianGame {
     const isAscend = player.realmIndex === 3;
     this.feedbackText = isAscend
       ? "⚡ ĐẠI KIẾP NGUYÊN ANH: Khai thông 5 Đại Huyệt đón Thiên Kiếp!"
-      : `Khai mở Huyệt #1: ${this.acupoints[0].name}`;
+      : `Khai mở Huyệt #1: ${this.acupoints[0].name} (Phím 1-4 dùng Đan)`;
     this.feedbackColor = "#ffd647";
 
     const realmFactor = 1 + player.realmIndex * 0.09;
@@ -162,9 +174,11 @@ window.MeridianGame = class MeridianGame {
     if (!this.active) return;
     this.nodesCleared++;
     if (this.nodesCleared >= 5) {
-      const bonus = this.bonusLifespan;
+      const isGoldenCycle = this.goldenHits >= 3;
+      const bonus = this.bonusLifespan + (isGoldenCycle ? 5 : 0);
+      const gh = this.goldenHits;
       this.close();
-      if (this.onSuccess) this.onSuccess(bonus);
+      if (this.onSuccess) this.onSuccess(bonus, isGoldenCycle, gh);
     } else {
       const nxt = this.acupoints[this.nodesCleared];
       if (!this.feedbackText.includes("HOÀNG KIM")) {
@@ -180,12 +194,12 @@ window.MeridianGame = class MeridianGame {
     if (this.pos >= this.targetZone.start && this.pos <= this.targetZone.end) {
       const inGold = (this.pos >= this.targetZone.goldStart && this.pos <= this.targetZone.goldEnd);
       if (inGold) {
-        // Nhóm 5.1: Bấm trúng Tâm Vàng Hoàng Kim -> giảm mạnh Nhiệt & hồi +12 Linh Lực!
+        this.goldenHits++;
         this.heat = Math.max(0, this.heat - 22);
         if (this.player) {
           this.player.qi = Math.min(this.player.maxQi, this.player.qi + 12);
         }
-        this.feedbackText = "✦ HOÀNG KIM XUNG MẠCH! (-22% Nhiệt, +12 Linh Lực)";
+        this.feedbackText = `✦ HOÀNG KIM XUNG MẠCH (${this.goldenHits}/5)! (-22% Nhiệt, +12 Khí)`;
         this.feedbackColor = "#ffd647";
         if (window.Audio8Bit) window.Audio8Bit.play("pulse_gold");
       } else {
@@ -226,7 +240,6 @@ window.MeridianGame = class MeridianGame {
       const shift = Math.sin(this.animTime * 2.6 + b.phase) * oscAmp;
       let ns = b.start + shift;
       let ne = b.end + shift;
-      // Không bao giờ đè vào vùng huyệt vàng
       if (b.end < this.targetZone.start && ne > this.targetZone.start - 0.015) {
         const diff = ne - (this.targetZone.start - 0.015);
         ns -= diff; ne -= diff;
@@ -253,13 +266,30 @@ window.MeridianGame = class MeridianGame {
     ctx.fillRect(0, 0, w, h);
 
     // 1. NỬA TRÊN: Đồ Hình Kinh Mạch Tọa Thiền 2D (Nhâm - Đốc Nhị Mạch 5 Đại Huyệt)
-    const medImg = window.Assets.get("player_meditate");
-    if (medImg) {
+    const cv = window.CharVisuals;
+    if (cv && this.player) {
+      const f = Math.floor(this.animTime * 4) % cv.COLS;
+      const effApp = this.player.getEffectiveAppearance ? this.player.getEffectiveAppearance() : (this.player.appearance || null);
+      const sheet = cv.getCharacterSheet({
+        gender: this.player.gender || "male",
+        ageTier: this.player.getAgeTier ? this.player.getAgeTier() : "young",
+        realmIndex: this.player.realmIndex || 0,
+        corrupted: false,
+        appearance: effApp
+      }, cv.ROWS.MEDITATE);
       ctx.save();
-      ctx.globalAlpha = 0.34;
-      const f = Math.floor(this.animTime * 5) % 4;
-      ctx.drawImage(medImg, f * 96, 0, 96, 96, 220 - 52, 16, 104, 104);
+      ctx.globalAlpha = 0.42;
+      ctx.drawImage(sheet, f * cv.CELL, cv.ROWS.MEDITATE * cv.CELL, cv.CELL, cv.CELL, 220 - 52, 16, 104, 104);
       ctx.restore();
+    } else {
+      const medImg = window.Assets.get("player_meditate");
+      if (medImg) {
+        ctx.save();
+        ctx.globalAlpha = 0.34;
+        const f = Math.floor(this.animTime * 5) % 4;
+        ctx.drawImage(medImg, f * 96, 0, 96, 96, 220 - 52, 16, 104, 104);
+        ctx.restore();
+      }
     }
 
     // Đường nối Nhâm - Đốc Nhị Mạch
@@ -288,9 +318,13 @@ window.MeridianGame = class MeridianGame {
       ctx.stroke();
 
       ctx.font = isCurrent ? "bold 10px monospace" : "9px monospace";
-      ctx.fillStyle = cleared ? "#7ef9ec" : (isCurrent ? "#ffd647" : "#9c8b78");
       ctx.textAlign = i === 3 ? "left" : "right";
-      ctx.fillText(pt.name, pt.x + (i === 3 ? 12 : -12), pt.y + 3);
+      const lx = pt.x + (i === 3 ? 12 : -12);
+      ctx.strokeStyle = "rgba(24, 19, 16, 0.92)";
+      ctx.lineWidth = 3;
+      ctx.strokeText(pt.name, lx, pt.y + 3);
+      ctx.fillStyle = cleared ? "#7ef9ec" : (isCurrent ? "#ffd647" : "#b8a692");
+      ctx.fillText(pt.name, lx, pt.y + 3);
     }
 
     ctx.font = "bold 11px monospace";

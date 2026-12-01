@@ -24,6 +24,15 @@ window.ForgeSystem = class ForgeSystem {
     return (bCount + ores + herbs) >= 1;
   }
 
+  previewMaterial(biome, inventory) {
+    const bId = biome?.id;
+    const bCount = inventory?.biomeMats?.[bId] || 0;
+    if (bCount >= 1) return { ok: true, bonusStart: true, label: `1 ${biome.shortMatName || "Linh Tài Vùng"} (+15% Tiến Độ)` };
+    if ((inventory?.ores || 0) >= 1) return { ok: true, bonusStart: false, label: "1 💎 Khoáng Thạch" };
+    if ((inventory?.herbs || 0) >= 1) return { ok: true, bonusStart: false, label: "1 🌿 Linh Thảo" };
+    return { ok: false, bonusStart: false, label: "Thiếu NL Vùng / Quặng / Thảo" };
+  }
+
   consumeBiomeOrHarvestMaterial(biome, inventory) {
     if (!inventory.biomeMats) {
       inventory.biomeMats = { wood: 0, ice: 0, fire: 0, thunder: 0 };
@@ -31,26 +40,28 @@ window.ForgeSystem = class ForgeSystem {
     const bId = biome.id;
 
     if ((inventory.biomeMats[bId] || 0) >= 1) {
+      const usedNorm = (inventory.normMats || 0) > 0;
+      const usedHigh = !usedNorm && (inventory.highMats || 0) > 0;
       inventory.biomeMats[bId]--;
-      if ((inventory.normMats || 0) > 0) inventory.normMats--;
-      else if ((inventory.highMats || 0) > 0) inventory.highMats--;
-      return { ok: true, bonusStart: true, usedLabel: biome.shortMatName || `Nguyên liệu vùng ${biome.name}` };
+      if (usedNorm) inventory.normMats--;
+      else if (usedHigh) inventory.highMats--;
+      return { ok: true, bonusStart: true, refundKind: "biome", bId, usedNorm, usedHigh, usedLabel: biome.shortMatName || `Nguyên liệu vùng ${biome.name}` };
     }
 
     if ((inventory.ores || 0) >= 1) {
       inventory.ores--;
-      return { ok: true, bonusStart: false, usedLabel: "1 Khoáng Thạch" };
+      return { ok: true, bonusStart: false, refundKind: "ore", usedLabel: "1 Khoáng Thạch" };
     }
 
     if ((inventory.herbs || 0) >= 1) {
       inventory.herbs--;
-      return { ok: true, bonusStart: false, usedLabel: "1 Linh Thảo" };
+      return { ok: true, bonusStart: false, refundKind: "herb", usedLabel: "1 Linh Thảo" };
     }
 
     return { ok: false, bonusStart: false, usedLabel: "" };
   }
 
-  start(player, biome, inventory) {
+  start(player, biome, inventory, weatherType = null) {
     if (this.active) return { ok: false, msg: "Lò Đồng đang rèn!" };
     if (!biome || biome.isSafeZone || !biome.heartX) {
       return { ok: false, msg: "Làng Tán Tu là vùng an toàn — hãy qua 4 Cổng Tu Luyện để dựng Lò!" };
@@ -83,11 +94,13 @@ window.ForgeSystem = class ForgeSystem {
 
     this.active = true;
     this.isReforge = willReforge;
+    this.lastMatUsed = matRes;
     this.biome = biome;
     this.x = biome.heartX;
     this.y = biome.heartY;
     const forgeSpdMult = player.getForgeSpeedMult ? player.getForgeSpeedMult() : (player.getAgeTier() === "middle" ? 1.15 : 1.0);
-    this.duration = Math.max(11, biome.forgeTime / forgeSpdMult);
+    const weatherMult = weatherType === "magma_surge" ? 0.85 : 1.0;
+    this.duration = Math.max(9.5, (biome.forgeTime * weatherMult) / forgeSpdMult);
     this.progress = matRes.bonusStart ? this.duration * 0.15 : 0;
     this.heat = 30;
     this.overheatSec = 0;
@@ -99,11 +112,43 @@ window.ForgeSystem = class ForgeSystem {
     this.hitFlash = 0;
 
     if (window.Audio8Bit) window.Audio8Bit.play("forge_start");
-    const targetSlotLbl = willReforge ? `Rèn Tẩy Ô ${(player.selectedReforgeSlot || 0) + 1} (-${reforgeCost} năm Thọ)` : "Khởi Lò";
-    return { ok: true, msg: `${targetSlotLbl} bằng ${matRes.usedLabel}! Bảo vệ Lò & bấm [F] Áp Hỏa!` };
+    const targetSlotLbl = willReforge ? `Rèn Tẩy Ô ${(player.selectedReforgeSlot || 0) + 1} (-${reforgeCost} năm Thọ)` : `Khởi Lò Ô ${player.weaponSlots.length + 1}`;
+    const wTag = weatherType === "magma_surge" ? " [Địa Hỏa -15% TG]" : "";
+    return { ok: true, msg: `${targetSlotLbl} bằng ${matRes.usedLabel}${wTag}! [F] Áp Hỏa • [Backspace] Thu Lò Khẩn!` };
   }
 
-  // Yêu thú lao vào đập Lò làm tụt tiến độ & dồn +8% Nhiệt (Nhóm 3.3)
+  // Thu Lò Khẩn Cấp (F17): dập lửa thu lò ngay lập tức để tránh nổ lò mất 2 năm Thọ Nguyên!
+  abortForge(player, inventory) {
+    if (!this.active) return { ok: false, msg: "Hiện không có Lò nào đang rèn!" };
+    const pct = this.progress / Math.max(1, this.duration);
+    let refunded = false;
+    if (pct < 0.35 && this.lastMatUsed && inventory) {
+      const m = this.lastMatUsed;
+      if (m.refundKind === "biome" && m.bId) {
+        inventory.biomeMats[m.bId] = (inventory.biomeMats[m.bId] || 0) + 1;
+        if (m.usedNorm) inventory.normMats = (inventory.normMats || 0) + 1;
+        if (m.usedHigh) inventory.highMats = (inventory.highMats || 0) + 1;
+      } else if (m.refundKind === "ore") {
+        inventory.ores = (inventory.ores || 0) + 1;
+      } else if (m.refundKind === "herb") {
+        inventory.herbs = (inventory.herbs || 0) + 1;
+      }
+      refunded = true;
+    }
+    this.active = false;
+    this.hazardRings = [];
+    this.lastMatUsed = null;
+    if (window.Audio8Bit) window.Audio8Bit.play("forge_suppress");
+    return {
+      ok: true,
+      refunded,
+      msg: refunded
+        ? "🛑 Đã Thu Lò Khẩn Cấp an toàn (Hoàn trả nguyên liệu, bảo toàn Thọ Nguyên)!"
+        : "🛑 Đã Thu Lò Khẩn Cấp trước khi nổ lò (Bảo toàn Thọ Nguyên)!"
+    };
+  }
+
+  // Yêu thú lao vào đập Lò làm tụt tiến độ & dồn +8% Nhiệt
   hitByMonster() {
     if (!this.active) return false;
     this.progress = Math.max(0, this.progress - 1.1);

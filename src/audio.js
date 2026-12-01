@@ -11,15 +11,21 @@ window.Audio8Bit = (() => {
 
   let settings = {
     muted: false,
+    bgmMuted: false,
+    sfxMuted: false,
     bgmVol: 0.35,
     sfxVol: 0.55
   };
   let recentSfx = [];
+  const lastSfxTime = {};
+  const JITTER_SFX = new Set(["slash", "thrust", "slam", "hit", "hitstop", "crit", "clang", "sword_qi", "dash"]);
 
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
     if (saved && typeof saved === "object") {
       settings.muted = !!saved.muted;
+      settings.bgmMuted = !!saved.bgmMuted;
+      settings.sfxMuted = !!saved.sfxMuted;
       if (typeof saved.bgmVol === "number") settings.bgmVol = Math.max(0, Math.min(1, saved.bgmVol));
       if (typeof saved.sfxVol === "number") settings.sfxVol = Math.max(0, Math.min(1, saved.sfxVol));
     }
@@ -30,6 +36,7 @@ window.Audio8Bit = (() => {
   }
 
   let hwUnlocked = false;
+  let pitchMul = 1.0;
 
   function ensureCtx() {
     if (!ctx) {
@@ -41,7 +48,7 @@ window.Audio8Bit = (() => {
       const data = noiseBuffer.getChannelData(0);
       for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
     }
-    if (ctx.state === "suspended") {
+    if (ctx.state === "suspended" && (typeof document === "undefined" || !document.hidden)) {
       ctx.resume().catch(() => {});
     }
     if (!hwUnlocked && ctx) {
@@ -72,22 +79,38 @@ window.Audio8Bit = (() => {
     window.addEventListener("touchend", handleFirstGestureUnlock, { capture: true, passive: true });
     window.addEventListener("pointerdown", handleFirstGestureUnlock, { capture: true, passive: true });
     window.addEventListener("keydown", handleFirstGestureUnlock, { capture: true, passive: true });
+    if (typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", () => {
+        if (!ctx) return;
+        if (document.hidden) {
+          if (ctx.state === "running") ctx.suspend().catch(() => {});
+        } else if (hwUnlocked && !settings.muted && ctx.state === "suspended") {
+          ctx.resume().catch(() => {});
+        }
+      });
+    }
+  }
+
+  function isChannelMuted(isBgm) {
+    if (settings.muted) return true;
+    return isBgm ? !!settings.bgmMuted : !!settings.sfxMuted;
   }
 
   function tone(freq, dur, type = "square", vol = 0.25, slideTo = null, delay = 0, isBgm = false) {
-    if (settings.muted) return;
+    if (isChannelMuted(isBgm)) return;
     const scaleVol = isBgm ? settings.bgmVol : settings.sfxVol;
     if (scaleVol <= 0.001) return;
     const ac = ensureCtx();
     if (!ac) return;
 
+    const mul = isBgm ? 1.0 : pitchMul;
     const t0 = ac.currentTime + delay;
     const osc = ac.createOscillator();
     const gain = ac.createGain();
     osc.type = type;
-    osc.frequency.setValueAtTime(Math.max(20, freq), t0);
+    osc.frequency.setValueAtTime(Math.max(20, freq * mul), t0);
     if (slideTo) {
-      osc.frequency.exponentialRampToValueAtTime(Math.max(20, slideTo), t0 + dur);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(20, slideTo * mul), t0 + dur);
     }
 
     const peak = Math.min(0.42, vol * scaleVol);
@@ -102,19 +125,20 @@ window.Audio8Bit = (() => {
   }
 
   function noise(dur, vol = 0.22, bandFreq = 900, delay = 0, isBgm = false) {
-    if (settings.muted) return;
+    if (isChannelMuted(isBgm)) return;
     const scaleVol = isBgm ? settings.bgmVol : settings.sfxVol;
     if (scaleVol <= 0.001) return;
     const ac = ensureCtx();
     if (!ac || !noiseBuffer) return;
 
+    const mul = isBgm ? 1.0 : pitchMul;
     const t0 = ac.currentTime + delay;
     const src = ac.createBufferSource();
     src.buffer = noiseBuffer;
 
     const filter = ac.createBiquadFilter();
     filter.type = "bandpass";
-    filter.frequency.setValueAtTime(bandFreq, t0);
+    filter.frequency.setValueAtTime(Math.max(80, bandFreq * mul), t0);
     filter.Q.setValueAtTime(1.4, t0);
 
     const gain = ac.createGain();
@@ -129,56 +153,122 @@ window.Audio8Bit = (() => {
     src.stop(t0 + dur + 0.02);
   }
 
-  // 5 Giai điệu Ngũ Cung Cổ Phong (Làng Tán Tu + 4 Vùng Địa Thế) + Chiến Ca Tâm Ma / Độ Kiếp
+  // 7 Giai điệu Ngũ Cung Cổ Phong 32 Nhịp (Làng + 4 Vùng + Phòng Thử Nghiệm + Vấn Đạo Đài)
   const BIOME_THEMES = {
     village: {
       leadWave: "triangle",
       bassWave: "sine",
-      tempoMs: 280,
-      melody: [523.25, 0, 587.33, 659.25, 783.99, 0, 659.25, 587.33, 523.25, 0, 440, 523.25, 587.33, 0, 523.25, 0],
-      bass:   [130.81, 0, 196, 0, 164.81, 0, 196, 0, 130.81, 0, 146.83, 0, 130.81, 0, 0, 0]
+      tempoMs: 275,
+      melody: [
+        523.25, 0, 587.33, 659.25, 783.99, 0, 659.25, 587.33, 523.25, 0, 440, 523.25, 587.33, 0, 523.25, 0,
+        659.25, 0, 783.99, 880, 783.99, 659.25, 587.33, 0, 523.25, 587.33, 659.25, 523.25, 440, 392, 523.25, 0
+      ],
+      bass: [
+        130.81, 0, 196, 0, 164.81, 0, 196, 0, 130.81, 0, 146.83, 0, 130.81, 0, 196, 0,
+        164.81, 0, 220, 0, 196, 0, 146.83, 0, 130.81, 0, 164.81, 0, 146.83, 196, 130.81, 0
+      ]
     },
     wood: {
       leadWave: "triangle",
       bassWave: "square",
       tempoMs: 240,
-      melody: [440, 0, 523.25, 587.33, 659.25, 0, 587.33, 523.25, 440, 392, 329.63, 0, 392, 440, 0, 0],
-      bass:   [110, 0, 164.81, 0, 130.81, 0, 196, 0, 110, 0, 146.83, 0, 110, 0, 164.81, 0]
+      melody: [
+        440, 0, 523.25, 587.33, 659.25, 0, 587.33, 523.25, 440, 392, 329.63, 0, 392, 440, 0, 0,
+        523.25, 587.33, 659.25, 783.99, 659.25, 0, 587.33, 523.25, 440, 0, 523.25, 392, 329.63, 392, 440, 0
+      ],
+      bass: [
+        110, 0, 164.81, 0, 130.81, 0, 196, 0, 110, 0, 146.83, 0, 110, 0, 164.81, 0,
+        130.81, 0, 196, 0, 164.81, 0, 146.83, 0, 110, 0, 130.81, 0, 98, 130.81, 110, 0
+      ]
     },
     ice: {
       leadWave: "sine",
       bassWave: "triangle",
       tempoMs: 265,
-      melody: [659.25, 0, 783.99, 880, 1046.5, 0, 880, 783.99, 659.25, 0, 587.33, 523.25, 587.33, 0, 0, 0],
-      bass:   [164.81, 0, 220, 0, 196, 0, 261.63, 0, 164.81, 0, 146.83, 0, 130.81, 0, 0, 0]
+      melody: [
+        659.25, 0, 783.99, 880, 1046.5, 0, 880, 783.99, 659.25, 0, 587.33, 523.25, 587.33, 0, 0, 0,
+        783.99, 0, 1046.5, 1174.66, 1046.5, 880, 783.99, 0, 659.25, 587.33, 523.25, 659.25, 587.33, 523.25, 440, 0
+      ],
+      bass: [
+        164.81, 0, 220, 0, 196, 0, 261.63, 0, 164.81, 0, 146.83, 0, 130.81, 0, 0, 0,
+        196, 0, 261.63, 0, 220, 0, 196, 0, 164.81, 0, 130.81, 0, 146.83, 0, 110, 0
+      ]
     },
     fire: {
       leadWave: "sawtooth",
       bassWave: "square",
       tempoMs: 205,
-      melody: [293.66, 349.23, 440, 0, 392, 349.23, 293.66, 261.63, 349.23, 440, 523.25, 440, 392, 349.23, 293.66, 0],
-      bass:   [73.42, 73.42, 0, 110, 87.31, 0, 98, 0, 73.42, 73.42, 0, 130.81, 98, 87.31, 73.42, 0]
+      melody: [
+        293.66, 349.23, 440, 0, 392, 349.23, 293.66, 261.63, 349.23, 440, 523.25, 440, 392, 349.23, 293.66, 0,
+        440, 523.25, 587.33, 0, 523.25, 440, 392, 349.23, 440, 392, 349.23, 293.66, 261.63, 293.66, 349.23, 0
+      ],
+      bass: [
+        73.42, 73.42, 0, 110, 87.31, 0, 98, 0, 73.42, 73.42, 0, 130.81, 98, 87.31, 73.42, 0,
+        110, 110, 0, 146.83, 130.81, 0, 98, 87.31, 73.42, 0, 87.31, 98, 65.41, 73.42, 73.42, 0
+      ]
     },
     thunder: {
       leadWave: "square",
       bassWave: "triangle",
       tempoMs: 195,
-      melody: [493.88, 587.33, 739.99, 0, 659.25, 739.99, 880, 0, 987.77, 880, 739.99, 659.25, 587.33, 0, 493.88, 0],
-      bass:   [123.47, 0, 185.00, 0, 146.83, 0, 220, 0, 123.47, 0, 164.81, 0, 146.83, 123.47, 0, 0]
+      melody: [
+        493.88, 587.33, 739.99, 0, 659.25, 739.99, 880, 0, 987.77, 880, 739.99, 659.25, 587.33, 0, 493.88, 0,
+        739.99, 880, 987.77, 1174.66, 987.77, 880, 739.99, 0, 659.25, 739.99, 587.33, 493.88, 440, 493.88, 587.33, 0
+      ],
+      bass: [
+        123.47, 0, 185.00, 0, 146.83, 0, 220, 0, 123.47, 0, 164.81, 0, 146.83, 123.47, 0, 0,
+        185.00, 0, 246.94, 0, 220, 0, 185.00, 0, 164.81, 0, 146.83, 0, 110, 123.47, 146.83, 0
+      ]
+    },
+    sandbox: {
+      leadWave: "triangle",
+      bassWave: "sine",
+      tempoMs: 260,
+      melody: [
+        587.33, 0, 659.25, 783.99, 880, 0, 783.99, 659.25, 587.33, 523.25, 440, 0, 523.25, 587.33, 0, 0,
+        783.99, 0, 880, 1046.5, 880, 783.99, 659.25, 0, 587.33, 659.25, 523.25, 440, 392, 440, 587.33, 0
+      ],
+      bass: [
+        146.83, 0, 220, 0, 196, 0, 220, 0, 146.83, 0, 130.81, 0, 146.83, 0, 220, 0,
+        196, 0, 261.63, 0, 220, 0, 164.81, 0, 146.83, 0, 130.81, 0, 110, 130.81, 146.83, 0
+      ]
+    },
+    trial: {
+      leadWave: "square",
+      bassWave: "sawtooth",
+      tempoMs: 175,
+      melody: [
+        440, 523.25, 659.25, 880, 783.99, 659.25, 587.33, 659.25, 440, 523.25, 587.33, 783.99, 659.25, 587.33, 523.25, 440,
+        587.33, 659.25, 783.99, 1046.5, 880, 783.99, 659.25, 587.33, 659.25, 783.99, 880, 659.25, 587.33, 523.25, 440, 0
+      ],
+      bass: [
+        110, 110, 164.81, 110, 146.83, 146.83, 130.81, 196, 110, 110, 146.83, 196, 164.81, 146.83, 130.81, 110,
+        146.83, 146.83, 196, 220, 164.81, 164.81, 130.81, 146.83, 164.81, 196, 220, 164.81, 146.83, 130.81, 110, 98
+      ]
     }
   };
 
   const COMBAT_MELODY = [
     440, 523.25, 659.25, 440, 587.33, 523.25, 392, 440,
-    659.25, 783.99, 880, 659.25, 587.33, 659.25, 523.25, 392
+    659.25, 783.99, 880, 659.25, 587.33, 659.25, 523.25, 392,
+    523.25, 587.33, 783.99, 659.25, 880, 783.99, 659.25, 523.25,
+    587.33, 659.25, 523.25, 440, 392, 440, 523.25, 0
   ];
-  const COMBAT_BASS = [110, 110, 164.81, 110, 130.81, 130.81, 146.83, 196];
+  const COMBAT_BASS = [
+    110, 110, 164.81, 110, 130.81, 130.81, 146.83, 196,
+    164.81, 164.81, 220, 164.81, 146.83, 130.81, 110, 98
+  ];
 
   const BOSS_MELODY = [
     440, 466.16, 587.33, 440, 659.25, 587.33, 466.16, 440,
-    698.46, 659.25, 587.33, 523.25, 587.33, 659.25, 880, 659.25
+    698.46, 659.25, 587.33, 523.25, 587.33, 659.25, 880, 659.25,
+    880, 932.33, 880, 783.99, 698.46, 659.25, 587.33, 523.25,
+    587.33, 466.16, 523.25, 587.33, 659.25, 587.33, 440, 0
   ];
-  const BOSS_BASS = [110, 110, 116.54, 110, 146.83, 130.81, 116.54, 98];
+  const BOSS_BASS = [
+    110, 110, 116.54, 110, 146.83, 130.81, 116.54, 98,
+    146.83, 146.83, 164.81, 130.81, 116.54, 130.81, 110, 87.31
+  ];
 
   function currentIntervalMs() {
     if (bossMode) return 140;
@@ -193,7 +283,7 @@ window.Audio8Bit = (() => {
   }
 
   function tickBgm() {
-    if (!playingBgm || settings.muted || settings.bgmVol <= 0.001) return;
+    if (!playingBgm || isChannelMuted(true) || settings.bgmVol <= 0.001) return;
     if (!ctx || ctx.state !== "running") return;
 
     if (bossMode) {
@@ -212,10 +302,10 @@ window.Audio8Bit = (() => {
       const th = BIOME_THEMES[currentBiome] || BIOME_THEMES.wood;
       const m = th.melody[stepIdx % th.melody.length];
       const b = th.bass[stepIdx % th.bass.length];
-      const leadVol = currentBiome === "fire" ? 0.09 : (currentBiome === "thunder" ? 0.10 : 0.14);
+      const leadVol = currentBiome === "fire" ? 0.09 : ((currentBiome === "thunder" || currentBiome === "trial") ? 0.10 : 0.14);
       if (m) tone(m, 0.22, th.leadWave, leadVol, null, 0, true);
       if (b) tone(b, 0.25, th.bassWave, 0.08, null, 0, true);
-      if (currentBiome === "fire" && stepIdx % 4 === 0) noise(0.08, 0.05, 220, 0, true);
+      if ((currentBiome === "fire" || currentBiome === "trial") && stepIdx % 4 === 0) noise(0.08, 0.05, 220, 0, true);
     }
     stepIdx++;
   }
@@ -255,20 +345,31 @@ window.Audio8Bit = (() => {
   }
 
   function playWeatherAmbience(weatherType) {
-    if (settings.muted || !weatherType) return;
-    if (weatherType === "rain") {
+    if (isChannelMuted(true) || !weatherType) return;
+    if (weatherType === "rain" || weatherType === "spirit_rain") {
       noise(0.07, 0.06, 2600, 0, true);
     } else if (weatherType === "blizzard") {
       noise(0.18, 0.07, 1150, 0, true);
+    } else if (weatherType === "magma_surge") {
+      noise(0.14, 0.05, 280, 0, true);
+    } else if (weatherType === "thunder_storm") {
+      noise(0.10, 0.06, 1900, 0, true);
     }
   }
 
   function play(name) {
+    const now = typeof performance !== "undefined" ? performance.now() : Date.now();
+    if (name !== "ui_click" && lastSfxTime[name] && now - lastSfxTime[name] < 35) return;
+    lastSfxTime[name] = now;
+
     recentSfx.push(name);
     if (recentSfx.length > 32) recentSfx.shift();
+    if (isChannelMuted(false)) return;
     ensureCtx();
+    pitchMul = JITTER_SFX.has(name) ? (0.94 + Math.random() * 0.12) : 1.0;
+
     switch (name) {
-      // 1. Ba thế đánh + Nhịp 3 Tam Thức + Lướt Phản Kích + Kiếm Khí
+      // 1. Ba thế đánh + Nhịp 3 Tam Thức + Tam Tài + Lướt Phản Kích + Kiếm Khí
       case "slash":
         noise(0.09, 0.25, 1650);
         tone(360, 0.09, "sawtooth", 0.19, 145);
@@ -285,6 +386,10 @@ window.Audio8Bit = (() => {
         tone(440, 0.09, "square", 0.26, 880);
         tone(659.25, 0.14, "sawtooth", 0.24, 220, 0.04);
         noise(0.12, 0.26, 1400, 0.02);
+        break;
+      case "tam_tai":
+        [523.25, 659.25, 987.77].forEach((f, i) => tone(f, 0.13, "square", 0.27, f * 1.18, i * 0.04));
+        noise(0.14, 0.28, 1800, 0.02);
         break;
       case "dash":
         noise(0.11, 0.20, 1950);
@@ -397,7 +502,7 @@ window.Audio8Bit = (() => {
         tone(200, 0.08, "sawtooth", 0.18, 140);
         break;
 
-      // 6. Xung huyệt Kinh Mạch, Đột Phá & Đắc Đạo Phi Thăng
+      // 6. Xung huyệt Kinh Mạch, Đột Phá, Vấn Đạo Đài & Đắc Đạo Phi Thăng
       case "pulse_ok":
         tone(587.33, 0.09, "square", 0.24, 880);
         tone(880, 0.08, "triangle", 0.18, 1046.5, 0.05);
@@ -411,6 +516,13 @@ window.Audio8Bit = (() => {
         break;
       case "tamma_spawn":
         [220, 207.65, 196, 146.83].forEach((f, i) => tone(f, 0.16, "sawtooth", 0.26, null, i * 0.09));
+        break;
+      case "trial_horn":
+        tone(220, 0.22, "sawtooth", 0.26, 330);
+        tone(440, 0.26, "square", 0.22, 587.33, 0.09);
+        break;
+      case "heaven_drop":
+        [783.99, 1046.5, 1318.5, 1567.98].forEach((f, i) => tone(f, 0.14, "triangle", 0.26, null, i * 0.05));
         break;
       case "breakthrough":
         [440, 554.37, 659.25, 880, 1108.73].forEach((f, i) => tone(f, 0.20, "square", 0.26, null, i * 0.08));
@@ -444,6 +556,14 @@ window.Audio8Bit = (() => {
       case "reincarnate":
         [523.25, 392, 329.63, 261.63].forEach((f, i) => tone(f, 0.20, "triangle", 0.24, null, i * 0.10));
         break;
+      case "quest_done":
+        [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => tone(f, 0.11, "triangle", 0.23, null, i * 0.055));
+        break;
+      case "refine_up":
+        tone(880, 0.08, "square", 0.24, 1318.5);
+        tone(1174.66, 0.14, "triangle", 0.22, 1567.98, 0.05);
+        noise(0.08, 0.18, 2600);
+        break;
       case "talent_up":
       case "craft":
         tone(440, 0.08, "triangle", 0.22);
@@ -462,14 +582,17 @@ window.Audio8Bit = (() => {
         break;
       case "ui_click":
       default:
+        pitchMul = 1.0;
         tone(620, 0.045, "square", 0.15);
         break;
     }
+    pitchMul = 1.0;
   }
 
   return {
     unlock: ensureCtx,
     getContextState: () => (ctx ? ctx.state : "uninitialized"),
+    BIOME_THEMES,
     play,
     startBgm,
     stopBgm,
@@ -488,6 +611,26 @@ window.Audio8Bit = (() => {
       settings.muted = !settings.muted;
       saveSettings();
       return settings.muted;
+    },
+    setBgmMuted(m) {
+      settings.bgmMuted = !!m;
+      saveSettings();
+      return settings.bgmMuted;
+    },
+    toggleBgmMute() {
+      settings.bgmMuted = !settings.bgmMuted;
+      saveSettings();
+      return settings.bgmMuted;
+    },
+    setSfxMuted(m) {
+      settings.sfxMuted = !!m;
+      saveSettings();
+      return settings.sfxMuted;
+    },
+    toggleSfxMute() {
+      settings.sfxMuted = !settings.sfxMuted;
+      saveSettings();
+      return settings.sfxMuted;
     },
     setBgmVolume(v) {
       settings.bgmVol = Math.max(0, Math.min(1, v));
