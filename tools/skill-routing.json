@@ -1,0 +1,34 @@
+{
+  "groups": {
+    "Game Design": ["game-plan", "game-development", "game-docs", "game-jam", "prototype-fast", "rpg", "roguelike", "card-game", "puzzle", "platformer", "fps-shooter", "tower-defense", "survival-crafting", "visual-novel", "gamedev-brief-coordinator", "gamedev-campaign-designer", "gamedev-combat-designer", "gamedev-financial-growth-strategist", "gamedev-growth-designer", "gamedev-liveops-designer", "gamedev-meta-progression-designer", "gamedev-monetization-designer", "gamedev-narrative-designer", "gamedev-producer", "gamedev-pvp-designer", "gamedev-script-writer", "gamedev-simulation-designer"],
+    "Gameplay": ["game-implement", "game-feel", "game-ai", "ai-behavior-trees-utility-ai", "input-systems", "physics-tuning", "dialogue-systems", "camera-systems", "gamedev-game-feel-designer", "godot-2d-movement", "godot-physics", "godot-signals-groups", "unity-csharp-scripting", "unity-input-system", "unity-navmesh", "unity-physics", "unreal-behavior-trees", "unreal-blueprints", "unreal-cpp-gameplay", "unreal-enhanced-input", "phaser-arcade-physics", "roblox-characters", "roblox-luau", "roblox-networking", "roblox-physics", "roblox-simulator-economy"],
+    "Game Architecture": ["game-dev-questline", "router", "gamedev-coordinator", "gamedev-engine-architect", "save-systems", "gamedev-analytics-engineer", "gamedev-android-engineer", "gamedev-anti-cheat-security", "gamedev-backend-engineer", "gamedev-desktop-engineer", "gamedev-godot-engineer", "gamedev-infrastructure-engineer", "gamedev-ios-engineer", "gamedev-live-serving", "gamedev-llm-features-engineer", "gamedev-metal-graphics-engineer", "gamedev-netcode-engineer", "gamedev-platform-server-architect", "gamedev-react-native-engineer", "gamedev-unity-engineer", "bevy-ecs", "defold-core", "ebitengine-game", "love2d-core", "pygame-core", "godot-3d-essentials", "godot-csharp", "godot-gdscript", "godot-multiplayer", "godot-nodes-scenes", "godot-resources", "unity-scriptableobjects", "phaser-core", "pixijs-rendering", "threejs-scene-setup", "roblox-datastores", "find-skills", "skill-creator", "skill-installer", "openai-docs", "create-statusline"],
+    "Pixel Art": ["create-game-assets", "gamedev-ai-asset-pipeline", "gamedev-technical-artist", "imagegen", "shader-programming", "godot-shaders", "unity-tilemap-2d", "threejs-materials-lighting", "unreal-niagara"],
+    "Animation": ["create-game-assets", "game-feel", "gamedev-game-feel-designer", "godot-animation", "unity-animation", "threejs-gltf-loading"],
+    "UI/UX": ["game-ui-ux", "gamedev-ui-designer", "gamedev-ux-designer", "gamedev-hud-engineer", "gamedev-accessibility-specialist", "gamedev-localization-specialist", "godot-ui-control", "roblox-ui"],
+    "Level Design": ["level-design", "gamedev-level-layout-designer", "procedural-gen", "gamedev-campaign-designer", "godot-tilemap", "unity-tilemap-2d"],
+    "Audio": ["audio-design", "gamedev-audio-designer", "godot-audio"],
+    "Performance": ["game-optimize", "performance-optimization", "gamedev-optimization-compatibility", "gamedev-technical-artist", "unity-build-size"],
+    "Testing": ["game-test", "gamedev-qa-verifier", "gamedev-assessment-manager", "godot-gdscript-headless-testing"],
+    "Debugging": ["game-debug", "game-review", "gamedev-reviewer", "review-agent"],
+    "GitHub": ["gamedev-delivery-release", "gamedev-agentic-production", "godot-export", "unity-build-pipeline", "unreal-packaging", "roblox-studio-workflow", "itch-publish", "steam-publish"]
+  },
+  "otherEnginePrefixes": ["godot-", "unity-", "unreal-", "roblox-", "phaser-", "threejs-"],
+  "otherEngineNames": ["bevy-ecs", "defold-core", "ebitengine-game", "love2d-core", "pygame-core", "pixijs-rendering", "gamedev-godot-engineer", "gamedev-unity-engineer", "gamedev-react-native-engineer", "gamedev-android-engineer", "gamedev-ios-engineer", "gamedev-metal-graphics-engineer"],
+  "supportNames": ["find-skills", "skill-creator", "skill-installer", "openai-docs", "create-statusline", "review-agent"],
+  "conditionalNames": ["card-game", "puzzle", "platformer", "fps-shooter", "tower-defense", "visual-novel", "shader-programming", "gamedev-ai-asset-pipeline", "imagegen", "gamedev-analytics-engineer", "gamedev-anti-cheat-security", "gamedev-backend-engineer", "gamedev-infrastructure-engineer", "gamedev-live-serving", "gamedev-llm-features-engineer", "gamedev-netcode-engineer", "gamedev-platform-server-architect", "gamedev-financial-growth-strategist", "gamedev-growth-designer", "gamedev-liveops-designer", "gamedev-monetization-designer", "gamedev-pvp-designer", "gamedev-agentic-production", "gamedev-delivery-release", "itch-publish", "steam-publish"],
+  "rules": [
+    {"pattern": "\\b(save|saving|checkpoint|reload|localstorage|luu|luan hoi|co mo|reincarnation|tomb)\\b|src/save\\.js", "skills": ["save-systems"], "reason": "Lưu/khôi phục dữ liệu và tương thích save"},
+    {"pattern": "\\b(combat|chien dau|sat thuong|damage|dps|boss|can bang|balance|trang bi|equipment|tu vi|kinh mach)\\b|src/(player|equipment|meridian)\\.js", "skills": ["rpg"], "reason": "Luật chiến đấu, chỉ số và tiến trình RPG"},
+    {"pattern": "\\b(ai|npc|pathfinding|hanh vi|enemy|ke dich|yeu thu)\\b|src/enemy\\.js", "skills": ["game-ai"], "reason": "Hành vi NPC/quái và cảm nhận môi trường"},
+    {"pattern": "\\b(input|touch|multi-touch|dieu khien|cam ung|phim|keyboard|gamepad)\\b|src/touch\\.js", "skills": ["input-systems"], "reason": "Bàn phím, chuột và cảm ứng"},
+    {"pattern": "\\b(pixel|sprite|spritesheet|sprite sheet|tileset|palette|do hoa|asset|tai san)\\b|src/assets\\.js", "skills": ["create-game-assets"], "reason": "Tài sản pixel art và sprite sheet"},
+    {"pattern": "\\b(animation|hoat anh|chuyen dong|hit.stop|rung man hinh)\\b|src/char_visuals\\.js", "skills": ["gamedev-game-feel-designer"], "reason": "Nhịp animation và phản hồi chuyển động"},
+    {"pattern": "\\b(ui|ux|hud|menu|modal|giao dien|bo cuc|mobile)\\b|style\\.css|index\\.html", "skills": ["game-ui-ux"], "reason": "Bố cục, HUD và tương tác trên trình duyệt"},
+    {"pattern": "\\b(audio|sound|sfx|bgm|music|am thanh|am nhac|webaudio)\\b|src/audio\\.js", "skills": ["audio-design"], "reason": "Âm thanh, nhạc và phối âm WebAudio"},
+    {"pattern": "\\b(level|map|ban do|man choi|dia hinh|encounter)\\b|src/world\\.js", "skills": ["level-design"], "reason": "Không gian, bố trí bản đồ và nhịp màn chơi"},
+    {"pattern": "\\b(procedural|dungeon|seed|ngau nhien|sinh ban do)\\b", "skills": ["procedural-gen"], "reason": "Sinh nội dung có seed"},
+    {"pattern": "\\b(architecture|kien truc|game loop|vong lap|timestep|module|refactor)\\b", "skills": ["gamedev-engine-architect"], "reason": "Kiến trúc vòng lặp và module JavaScript"},
+    {"pattern": "\\b(ci|github actions|pipeline|release|phat hanh)\\b", "skills": ["gamedev-delivery-release"], "reason": "CI/release; quyền push vẫn theo AGENTS.md"}
+  ]
+}

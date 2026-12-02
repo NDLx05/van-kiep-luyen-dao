@@ -75,6 +75,9 @@ window.GAME_CONFIG = {
     mon_venom_centipede_anim:{ src: "assets/anim/mon_venom_centipede_anim.png", frames: 4, frameW: 96, frameH: 96 },
     mon_frost_serpent_anim:  { src: "assets/anim/mon_frost_serpent_anim.png", frames: 4, frameW: 96, frameH: 96 },
     mon_fire_fox_anim:       { src: "assets/anim/mon_fire_fox_anim.png", frames: 4, frameW: 96, frameH: 96 },
+    mon_thunder_leopard:     { procedural: true, frameW: 96, frameH: 96 },
+    mon_thunder_leopard_anim:{ procedural: true, frames: 4, frameW: 96, frameH: 96 },
+    elixir_linh_lo:          { procedural: true, frameW: 48, frameH: 48 },
     vfx_elements_anim:       { src: "assets/anim/vfx_elements_anim.png", frames: 4, frameW: 96, frameH: 96 },
     prop_furnace_anim:       { src: "assets/anim/prop_furnace_anim.png", frames: 4, frameW: 96, frameH: 96 },
     prop_flags_tomb_anim:    { src: "assets/anim/prop_flags_tomb_anim.png", frames: 4, frameW: 96, frameH: 96 },
@@ -107,6 +110,10 @@ window.GAME_CONFIG = {
       shrineY: 560,
       alchemyX: 640,
       alchemyY: 555,
+      chestX: 960,
+      chestY: 555,
+      trialX: 800,
+      trialY: 468,
       bgColor: "#d6caa4",
       accentColor: "#26c9ba",
       dustColor: "#b8a982",
@@ -221,10 +228,66 @@ window.GAME_CONFIG = {
       thunderBonus: 1.20,
       swordSprite: "sword_thunder",
       weaponName: "Tử Kim Lôi Văn Kiếm",
-      monsters: ["fire_fox", "frost_serpent", "stone_beetle"],
+      monsters: ["thunder_leopard", "fire_fox", "stone_beetle"],
       portals: [
         { id: "thunder_to_village", x: 800, y: 100, radius: 50, targetMap: "village", targetX: 800, targetY: 995, label: "▲ Cổng Hồi Làng Tán Tu", color: "#26c9ba" }
       ]
+    },
+    // 🏯 Cửu Trọng Vấn Đạo Đài (Bí Cảnh Thí Luyện 9+ Tầng từ Làng Tán Tu)
+    trial: {
+      id: "trial",
+      name: "Cửu Trọng Vấn Đạo Đài (Bí Cảnh Thí Luyện)",
+      shortName: "Vấn Đạo Đài",
+      difficulty: "★★★★★",
+      isSafeZone: false,
+      isTrial: true,
+      w: 1600,
+      h: 1200,
+      width: 1600,
+      height: 1200,
+      spawnX: 800,
+      spawnY: 740,
+      bgColor: "#2b2338",
+      accentColor: "#ffd647",
+      dustColor: "#d9c2ff",
+      heatRate: 1.0,
+      forgeTime: 20,
+      tierMult: 1.35,
+      monsters: [],
+      portals: [
+        { id: "trial_to_village", x: 800, y: 1090, radius: 52, targetMap: "village", targetX: 800, targetY: 505, label: "▼ Rời Vấn Đạo Đài Về Làng", color: "#26c9ba" }
+      ]
+    },
+    // 🧪 Phòng Thử Nghiệm (Bí Cảnh Diễn Võ Trường): KHÔNG tự sinh quái, KHÔNG ghi đè 3 Khe Lưu.
+    // Tâm Vùng Lò dùng nguyên tố đang chọn trong Bảng Thử Nghiệm (world.sandboxForgeElem).
+    sandbox: {
+      id: "sandbox",
+      name: "Bí Cảnh Thử Nghiệm (Diễn Võ Trường)",
+      shortName: "Phòng Thử Nghiệm",
+      difficulty: "Thử Nghiệm",
+      isSafeZone: false,
+      isSandbox: true,
+      w: 1600,
+      h: 1200,
+      spawnX: 800,
+      spawnY: 660,
+      shrineX: 560,
+      shrineY: 660,
+      alchemyX: 420,
+      alchemyY: 660,
+      chestX: 700,
+      chestY: 660,
+      heartName: "Lò Thử Nghiệm",
+      heartX: 1140,
+      heartY: 680,
+      bgColor: "#cdc6b0",
+      accentColor: "#e0a21b",
+      dustColor: "#a99f86",
+      heatRate: 1.0,
+      forgeTime: 16,
+      tierMult: 1.0,
+      monsters: [],
+      portals: []
     }
   },
 
@@ -296,7 +359,7 @@ window.GAME_CONFIG = {
       thunderBonus: 1.20,
       swordSprite: "sword_thunder",
       weaponName: "Tử Kim Lôi Văn Kiếm",
-      monsters: ["fire_fox", "frost_serpent", "stone_beetle"]
+      monsters: ["thunder_leopard", "fire_fox", "stone_beetle"]
     }
   ],
 
@@ -648,6 +711,31 @@ window.GAME_CONFIG = {
         damaged: "Lông Hồ Cháy Sém"
       }
     },
+    thunder_leopard: {
+      name: "Lôi Điện Báo",
+      sprite: "mon_thunder_leopard",
+      tier: "elite",
+      hp: 190,
+      speed: 150,
+      radius: 23,
+      visionRadius: 270,
+      hearingRadius: 255,
+      behavior: "CHASE",
+      idealAttack: "thrust",
+      ruinAttack: "slash",
+      step1Label: "B1: Đập[L]/Mộc Trói",
+      step2Label: "B2: Đâm[K] lấy Lôi Đan",
+      counterHint: "B1: Đập [L] hoặc Mộc Trói ngắt tụ điện → B2: Đâm [K] lấy Lôi Báo Tinh Đan ★ • Kỵ: Cắt [J]",
+      attackDamage: 19,
+      attackWindup: 410,
+      attackCooldown: 1120,
+      expReward: 66,
+      loot: {
+        high: "Lôi Báo Tinh Đan Thượng Phẩm",
+        normal: "Vuốt Lôi Báo Thường",
+        damaged: "Da Báo Cháy Đen"
+      }
+    },
     tam_ma: {
       name: "TÂM MA (Bản Sao)",
       sprite: "chibi_tamma_front",
@@ -666,5 +754,30 @@ window.GAME_CONFIG = {
       expReward: 0,
       loot: { high: "Ngộ Đạo Chân Ý", normal: "Ngộ Đạo Chân Ý", damaged: "Ngộ Đạo Chân Ý" }
     }
-  }
+  },
+
+  // Từ Tố Dị Chủng cho Yêu Thú Đầu Đàn Alpha (1–2 dòng ngẫu nhiên, F14)
+  alphaAffixes: [
+    { id: "cuong_nhiet", icon: "🔥", name: "Cuồng Nhiệt", color: "#ff5c1c", desc: "Dưới 50% HP: +28% Tốc & +25% ST" },
+    { id: "han_giap",    icon: "❄",  name: "Hàn Khí",     color: "#4de3ff", desc: "Đòn đánh phủ sương làm chậm người chơi" },
+    { id: "loi_giap",    icon: "⚡", name: "Lôi Giáp",    color: "#c26bff", desc: "+18% HP & phóng hồ quang phản chấn cận chiến" },
+    { id: "hap_huyet",   icon: "🩸", name: "Hấp Huyết",   color: "#ff2a55", desc: "Đánh trúng hồi 8% Sinh Lực tối đa" },
+    { id: "toc_anh",     icon: "💨", name: "Tốc Ảnh",     color: "#ffd647", desc: "+22% Tốc truy kích & hồi đòn nhanh hơn" }
+  ],
+
+  // Bia Thành Tựu Vạn Kiếp xuyên kiếp theo Khe Lưu (F29)
+  achievements: [
+    { id: "ach_first_blood",  icon: "⚔",  name: "Sơ Xuất Mao Lư",     desc: "Trảm diệt tổng cộng 10 Yêu Thú",              stat: "totalKills",        need: 10,  reward: { dust: 25, title: "Tân Tiến Kiếm Tu" } },
+    { id: "ach_slayer_80",    icon: "🗡",  name: "Trảm Yêu Trừ Ma",    desc: "Trảm diệt tổng cộng 80 Yêu Thú",              stat: "totalKills",        need: 80,  reward: { ngoDao: 1, dust: 35, title: "Liệp Yêu Nhân" } },
+    { id: "ach_alpha_hunter", icon: "👑", name: "Thủ Lĩnh Khắc Tinh", desc: "Hạ gục 5 Yêu Thú Đầu Đàn (Alpha)",            stat: "alphaKills",        need: 5,   reward: { dust: 45, title: "Hàng Thú Sư" } },
+    { id: "ach_perfect_dodge",icon: "⚡", name: "Vi Bộ Lăng Trần",    desc: "Thực hiện 8 pha Lướt Phản Kích chuẩn xác",    stat: "perfectDodges",     need: 8,   reward: { ngoDao: 1, title: "Phong Ảnh Kiếm Khách" } },
+    { id: "ach_extreme_forge",icon: "🔥", name: "Cực Hỏa Tông Sư",    desc: "Đạt Cực Hỏa Tinh Luyện 2 lần tại Lò [R]",     stat: "extremeForges",     need: 2,   reward: { dust: 50, title: "Thiên Công Chưởng Lô" } },
+    { id: "ach_tomb_heir",    icon: "⚰",  name: "Vạn Kiếp Truyền Thừa",desc: "Kế thừa thành công 1 Cổ Mộ Tiền Kiếp",       stat: "tombsOpened",       need: 1,   reward: { ngoDao: 1, title: "Luân Hồi Đạo Tử" } },
+    { id: "ach_kim_dan",      icon: "🟡", name: "Ngưng Kết Kim Đan",  desc: "Đột phá tới cảnh giới Kim Đan",               metaKey: "highestRealm",   need: 2,   reward: { ngoDao: 1, dust: 30, title: "Kim Đan Chân Nhân" } },
+    { id: "ach_nguyen_anh",   icon: "🟣", name: "Nguyên Anh Xuất Khiếu",desc: "Đột phá tới cảnh giới Nguyên Anh",           metaKey: "highestRealm",   need: 3,   reward: { ngoDao: 2, title: "Nguyên Anh Lão Tổ" } },
+    { id: "ach_ascension",    icon: "🌟", name: "Cửu Trùng Đắc Đạo",  desc: "Độ Kiếp thành công lên Hóa Thần (Bán Tiên)", metaKey: "ascensions",     need: 1,   reward: { ngoDao: 3, dust: 80, title: "Bán Tiên Kiếm Tôn" } },
+    { id: "ach_enhance_10",   icon: "🛡",  name: "Thần Binh Cực Phẩm", desc: "Cường hóa 1 Bảo Giáp đạt mốc +10",            stat: "gearEnhanced10",    need: 1,   reward: { dust: 65, title: "Bảo Giáp Thánh Sư" } },
+    { id: "ach_trial_5",      icon: "🏯", name: "Vấn Đạo Tầng Năm",   desc: "Vượt qua Tầng 5 Cửu Trọng Vấn Đạo Đài",       metaKey: "highestTrialFloor", need: 5, reward: { ngoDao: 2, dust: 50, title: "Vấn Đạo Kỳ Tài" } },
+    { id: "ach_trial_9",      icon: "🐉", name: "Độc Bộ Cửu Trọng",   desc: "Phá đảo Tầng 9 Cửu Trọng Vấn Đạo Đài",        metaKey: "highestTrialFloor", need: 9, reward: { ngoDao: 4, dust: 120, title: "Vạn Kiếp Chí Tôn" } }
+  ]
 };

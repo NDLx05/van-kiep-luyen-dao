@@ -22,8 +22,10 @@ window.ArraySystem = class ArraySystem {
 
     player.qi -= cfg.qiCost;
     const prevCount = this.polygons.length;
-    const bonusHp = (player.hasScroll && player.hasScroll("thienCong")) ? 20 : 0;
-    const maxHp = (cfg.hp || 60) + bonusHp;
+    const tcLv = player.getScrollLevel ? player.getScrollLevel("thienCong") : ((player.hasScroll && player.hasScroll("thienCong")) ? 1 : 0);
+    const bonusHp = tcLv >= 3 ? 55 : (tcLv === 2 ? 35 : (tcLv === 1 ? 20 : 0));
+    const gearSkillPct = player.getGearStats ? (player.getGearStats().skillDmgPct || 0) : 0;
+    const maxHp = Math.round(((cfg.hp || 60) + bonusHp) * (1 + gearSkillPct * 0.005));
 
     this.flags.push({
       x: Math.round(player.x),
@@ -211,6 +213,9 @@ window.ArraySystem = class ArraySystem {
 
     this.containFleeingGinseng(enemies);
 
+    // Nhân Trận Hợp Nhất (F18): chủ trận đứng bên trong kết giới nhận +25% Hồi Khí, +12% Tốc Đánh & +12% ST Kiếm!
+    player.inArrayBuff = this.polygons.some(poly => this.isPointInFormation(player.x, player.y, poly.nodes, 22));
+
     const ageBonus = player.getAgeTier() === "middle" ? 1.15 : 1.0;
     const realmMult = player.getRealm().dmgMult;
     const talentMult = player.getSwordDmgMult ? player.getSwordDmgMult() : (1 + (player.ngoDaoPoints || 0) * 0.08);
@@ -226,7 +231,7 @@ window.ArraySystem = class ArraySystem {
             if (poly.elems.size >= 2) dmg = Math.round(dmg * 1.40);
             if (poly.elems.has("wood")) {
               e.rootTimer = Math.max(e.rootTimer, 1.5);
-              if (e.type === "spirit_ginseng") e.primed = true;
+              if (e.type === "spirit_ginseng" || e.type === "thunder_leopard") e.primed = true;
               e.applyDot(Math.round(5 * realmMult), 2.5);
             }
             if (poly.elems.has("ice")) {
@@ -245,7 +250,7 @@ window.ArraySystem = class ArraySystem {
         }
       }
 
-      // Nhóm 3.2: Dị Tượng Chiến Thuật riêng mỗi 2.2s khi trộn cờ đa hệ
+      // Dị Tượng Chiến Thuật riêng mỗi 2.2s khi trộn cờ đa hệ
       if (poly.comboKey) {
         poly.anomalyTimer = (poly.anomalyTimer || 0) + dt;
         if (poly.anomalyTimer >= 2.2) {
@@ -256,14 +261,12 @@ window.ArraySystem = class ArraySystem {
             if (window.Audio8Bit) window.Audio8Bit.play("anomaly");
 
             if (poly.comboKey === "fire+wood") {
-              // Độc Viêm Liên Hoàn Bạo: nổ khí độc diện rộng
               insideEnemies.forEach(e => {
                 e.applyDot(Math.round(9 * realmMult), 3.0);
                 if (onArrayDamage) onArrayDamage(e, Math.round(baseAnomDmg * 1.25), "#ff6624", poly.elems);
               });
               if (onAnomaly) onAnomaly(poly, "💥 Độc Viêm Liên Hoàn Bạo!", "#ff6624", insideEnemies);
             } else if (poly.comboKey === "ice+thunder") {
-              // Lôi Băng Tỏa Mạch: phóng hồ quang khóa cứng quái 1.2s
               insideEnemies.forEach(e => {
                 e.rootTimer = Math.max(e.rootTimer, 1.25);
                 e.hitstopTimer = Math.max(e.hitstopTimer, 280);
@@ -272,7 +275,6 @@ window.ArraySystem = class ArraySystem {
               });
               if (onAnomaly) onAnomaly(poly, "⚡ Lôi Băng Tỏa Mạch!", "#4de3ff", insideEnemies);
             } else if (poly.comboKey === "ice+wood") {
-              // Hàn Đằng Phong Cấm: gai băng kéo quái gom về tâm trận
               insideEnemies.forEach(e => {
                 const dx = poly.cx - e.x, dy = poly.cy - e.y, d = Math.hypot(dx, dy) || 1;
                 e.x += (dx / d) * Math.min(48, d * 0.6);
@@ -284,7 +286,6 @@ window.ArraySystem = class ArraySystem {
               });
               if (onAnomaly) onAnomaly(poly, "❄ Hàn Đằng Hút Tâm!", "#1da88a", insideEnemies);
             } else if (poly.comboKey === "fire+thunder") {
-              // Thiên Địa Phần Lôi: giáng hỏa lôi thiên phạt lên mục tiêu nhiều HP nhất
               const strongest = [...insideEnemies].sort((a, b) => b.hp - a.hp)[0];
               if (strongest) {
                 strongest.hitstopTimer = Math.max(strongest.hitstopTimer, 320);
@@ -292,14 +293,12 @@ window.ArraySystem = class ArraySystem {
                 if (onAnomaly) onAnomaly(poly, "⚡🔥 Thiên Địa Phần Lôi!", "#a21caf", [strongest]);
               }
             } else if (poly.comboKey === "fire+ice") {
-              // Băng Hỏa Lưỡng Nghi: sốc nhiệt
               insideEnemies.forEach(e => {
                 e.slowTimer = Math.max(e.slowTimer, 2.8);
                 if (onArrayDamage) onArrayDamage(e, Math.round(baseAnomDmg * 1.45), "#ff9b70", poly.elems);
               });
               if (onAnomaly) onAnomaly(poly, "☯ Băng Hỏa Sốc Nhiệt!", "#e0562b", insideEnemies);
             } else if (poly.comboKey === "thunder+wood") {
-              // Ất Mộc Dẫn Lôi: truyền sét & hồi nhẹ Khí cho chủ trận
               player.qi = Math.min(player.maxQi, player.qi + 5);
               insideEnemies.forEach(e => {
                 e.rootTimer = Math.max(e.rootTimer, 1.4);
@@ -313,7 +312,7 @@ window.ArraySystem = class ArraySystem {
     }
   }
 
-  draw(ctx, time) {
+  draw(ctx, time, player = null) {
     for (const poly of this.polygons) {
       ctx.save();
       ctx.beginPath();
@@ -342,6 +341,39 @@ window.ArraySystem = class ArraySystem {
       ctx.restore();
     }
 
+    // Dây Xem Trước Liên Kết Trận Kỳ (75px–325px) trước khi cắm [E] (F18)
+    if (player && this.flags.length > 0 && this.flags.length < 12) {
+      const selCfg = this.getSelectedFlag();
+      const validLinks = this.flags.filter(f => {
+        const d = Math.hypot(f.x - player.x, f.y - player.y);
+        return d >= 75 && d <= 325;
+      });
+      if (validLinks.length > 0) {
+        ctx.save();
+        ctx.strokeStyle = selCfg ? selCfg.color : "#45f0df";
+        ctx.globalAlpha = 0.52 + Math.sin(time * 6) * 0.16;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 5]);
+        for (const lf of validLinks) {
+          ctx.beginPath();
+          ctx.moveTo(player.x, player.y);
+          ctx.lineTo(lf.x, lf.y);
+          ctx.stroke();
+        }
+        ctx.setLineDash([]);
+        if (validLinks.length >= 2) {
+          ctx.font = "bold 10px monospace";
+          ctx.textAlign = "center";
+          ctx.globalAlpha = 0.92;
+          ctx.fillStyle = "#14100d";
+          ctx.fillRect(player.x - 48, player.y + 12, 96, 14);
+          ctx.fillStyle = "#ffd647";
+          ctx.fillText("✦ [E] Khép Trận!", player.x, player.y + 22);
+        }
+        ctx.restore();
+      }
+    }
+
     for (const f of this.flags) {
       const img = window.Assets.get(`flag_${f.type}`);
       ctx.save();
@@ -350,7 +382,6 @@ window.ArraySystem = class ArraySystem {
         const s = 0.85;
         ctx.drawImage(img, -img.width * s / 2, -img.height * s + 6, img.width * s, img.height * s);
       }
-      // Thanh máu độ bền Trận Kỳ (hiện khi bị quái đánh sứt máu hoặc còn dưới 100%)
       const maxHp = f.maxHp || 60;
       const curHp = f.hp ?? maxHp;
       if (curHp < maxHp) {

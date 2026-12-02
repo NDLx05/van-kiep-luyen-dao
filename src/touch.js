@@ -63,6 +63,9 @@ window.TouchControls = (() => {
     els.btnFlagPlant = document.getElementById("tbtn-flag-plant");
     els.btnFlagLabel = document.getElementById("tbtn-flag-label");
     els.btnFlagRecall = document.getElementById("tbtn-flag-recall");
+    els.btnQuickPotion = document.getElementById("tbtn-quick-potion");
+    els.btnQuickPotionLbl = document.getElementById("tbtn-quick-potion-lbl");
+    els.btnThuLiem = document.getElementById("tbtn-thu-liem");
 
     els.btnContext = document.getElementById("tbtn-context");
     els.btnContextTitle = document.getElementById("tbtn-context-title");
@@ -272,6 +275,12 @@ window.TouchControls = (() => {
       case "flag_recall":
         if (callbacks.onFlagRecall) callbacks.onFlagRecall();
         break;
+      case "quick_potion":
+        if (callbacks.onQuickPotion) callbacks.onQuickPotion();
+        break;
+      case "thu_liem":
+        if (callbacks.onToggleThuLiem) callbacks.onToggleThuLiem();
+        break;
       case "context":
         if (currentContextMode && callbacks.onContextAction) {
           callbacks.onContextAction(currentContextMode);
@@ -365,6 +374,17 @@ window.TouchControls = (() => {
       };
     }
 
+    // 1B. Kỳ Ngộ Linh Mạch giáng thế -> [G] Thu Hoạch Kỳ Ngộ
+    if (world.isNearKyNgo && world.isNearKyNgo(player.x, player.y) && world.kyNgo) {
+      return {
+        mode: "interact",
+        title: "🌟 [G] Kỳ Ngộ!",
+        sub: world.kyNgo.title || "Linh Mạch Dị Bảo",
+        urgent: true,
+        disabled: false
+      };
+    }
+
     // 2. Linh Sâm đang bị Trói / Đóng Băng -> [G] Nhổ Sống
     if (Array.isArray(enemies)) {
       for (const e of enemies) {
@@ -410,7 +430,44 @@ window.TouchControls = (() => {
       }
     }
 
-    // 5. Lò Đan Làng tại Làng Tán Tu -> [G] Mở nhanh Đan Lô
+    // 5. 4 NPC Tứ Đường tại Làng Tán Tu -> [G] Hộp thoại Công Trình
+    if (world.currentMapId === "village" && st.village && st.village.getNearestNpc) {
+      const nearNpc = st.village.getNearestNpc(player.x, player.y, 92);
+      if (nearNpc) {
+        const hasAlert = st.village.hasAlertForNpc(nearNpc.id, st.codex, st.codexClaimed);
+        return {
+          mode: "interact",
+          title: `💬 ${nearNpc.shortPrompt}`,
+          sub: hasAlert ? "✦ Có Thưởng Chờ Nhận!" : nearNpc.npcName,
+          urgent: true,
+          disabled: false
+        };
+      }
+    }
+
+    // 5A. Bia Cửu Trọng Vấn Đạo Đài tại Làng Tán Tu -> [G] Khiêu Chiến 9 Tầng
+    if (world.isNearTrialAltar && world.isNearTrialAltar(player.x, player.y)) {
+      return {
+        mode: "interact",
+        title: "⚔ [G] Vấn Đạo Đài",
+        sub: "Khiêu Chiến 9 Tầng",
+        urgent: true,
+        disabled: false
+      };
+    }
+
+    // 5B. Rương Linh Khố tại Làng Tán Tu / Phòng Thử Nghiệm -> [G] Mở Hành Trang ↔ Rương Đồ
+    if (world.isNearStorageChest && world.isNearStorageChest(player.x, player.y)) {
+      return {
+        mode: "interact",
+        title: "📦 [G] Rương Linh Khố",
+        sub: "Cất & Lấy Trang Bị (40 Ô)",
+        urgent: true,
+        disabled: false
+      };
+    }
+
+    // 6. Lò Đan Làng tại Làng Tán Tu -> [G] Mở nhanh Đan Lô
     if (world.isNearVillageAlchemy && world.isNearVillageAlchemy(player.x, player.y)) {
       return {
         mode: "interact",
@@ -421,13 +478,13 @@ window.TouchControls = (() => {
       };
     }
 
-    // 6. Đứng gần Tâm Vùng Địa Thế -> [R] Dựng Lò Luyện Khí
+    // 7. Đứng gần Tâm Vùng Địa Thế -> [R] Dựng Lò Luyện Khí
     const biome = world.getBiomeAt(player.x, player.y);
     if (biome && !biome.isSafeZone && biome.heartX && Math.hypot(player.x - biome.heartX, player.y - biome.heartY) <= 145) {
       return {
         mode: "start_forge",
         title: "⚗ [R] Dựng Lò",
-        sub: biome.shortMatName || "Tâm Vùng",
+        sub: `Ô ${(player.selectedReforgeSlot || 0) + 1} • ${biome.shortMatName || "Tâm Vùng"}`,
         urgent: true,
         disabled: false
       };
@@ -439,9 +496,24 @@ window.TouchControls = (() => {
   function syncHUD(st) {
     if (!initialized || !els.root) return;
 
-    const showControls = enabled && st && st.gameState === "PLAYING" && !(st.meridian && st.meridian.active);
+    const anyOverlay = !!(
+      (st && st.meridian && st.meridian.active) ||
+      st?.npcModalOpen ||
+      st?.statusOpen ||
+      st?.sandboxPanelOpen ||
+      st?.worldMapOpen ||
+      st?.trialModalOpen ||
+      st?.hoaThanModalOpen ||
+      st?.tombChoiceOpen ||
+      st?.confirmReincOpen ||
+      st?.saveIoOpen
+    );
+    const showControls = enabled && st && st.gameState === "PLAYING" && !anyOverlay;
     els.root.classList.toggle("hidden", !showControls);
-    if (!showControls) return;
+    if (!showControls) {
+      if (moveState.active || buttonTouchMap.size > 0) resetTouches();
+      return;
+    }
 
     const { player, arrays } = st;
     if (!player) return;
@@ -495,12 +567,22 @@ window.TouchControls = (() => {
       }
     }
 
-    // 5. Cụm Cờ Trận Pháp (Q / E / Z)
+    // 5. Cụm Cờ Trận Pháp (Q / E / Z) + Thu Liễm + Túi Linh Dược Nhanh [X] (F22)
     if (arrays && els.btnFlagPlant && els.btnFlagLabel) {
       const selFlag = arrays.getSelectedFlag();
       const shortNames = { wood: "Mộc", ice: "Băng", fire: "Hỏa", thunder: "Lôi" };
       els.btnFlagLabel.textContent = `🚩 ${shortNames[selFlag.id] || "Cờ"} ${arrays.flags.length}/12`;
       els.btnFlagPlant.style.borderColor = selFlag.color;
+    }
+    if (els.btnQuickPotion && st.quickPotionInfo) {
+      const qp = st.quickPotionInfo;
+      const lbl = `${qp.icon} ${qp.count}`;
+      if (els.btnQuickPotionLbl) els.btnQuickPotionLbl.textContent = lbl;
+      else els.btnQuickPotion.textContent = lbl;
+      els.btnQuickPotion.classList.toggle("on-cd", qp.count <= 0 || (player.herbUseCooldown || 0) > 0);
+    }
+    if (els.btnThuLiem) {
+      els.btnThuLiem.classList.toggle("stance-active", !!player.thuLiemMode);
     }
 
     // 6. Nút Ngữ Cảnh Thông Minh (Context Button: [R] Dựng Lò / [F] Áp Hỏa / [G] Hái-Nhổ-Mộ)

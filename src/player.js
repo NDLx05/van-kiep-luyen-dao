@@ -3,23 +3,45 @@ window.Player = class Player {
     this.x = x;
     this.y = y;
     this.realmIndex = 0;
+    this.daoName = meta?.daoName || "";
+    this.gender = meta?.gender === "female" ? "female" : "male";
+    this.appearance = window.CharVisuals
+      ? window.CharVisuals.normalizeAppearance(meta?.appearance)
+      : { faceStyle: "auto", skinTone: "natural", hairStyle: "dao_bun", markStyle: "auto", sleeveStyle: "auto", hatMode: "auto", backGear: "auto", hipGear: "auto" };
+    this.syncGearVisuals = meta?.syncGearVisuals !== false;
+    this.equippedGear = { helm: null, armor: null, gloves: null, cloak: null, boots: null, accessory: null };
+    this.bagGear = [];
+    this.gearStats = null;
+    this.luuBuffTimer = 0;
+    this.herbUseCooldown = 0;
+    this.alphaSlowTimer = 0;
+    this.inArrayBuff = false;
+    this.thuLiemMode = false;
+    this.autoSalvageMode = "off"; // off | common | spirit
+    this.insuredGearIds = [];     // tối đa 2 uid Bảo Hộ Luân Hồi trong Hành Trang
+    this.quickBeltItem = "herb";  // herb | linh_lo | han | luu | pha | tho
+    this.goldenMeridianBonus = 0;
+    this.title = "";
     this.ngoDaoPoints = meta?.ngoDaoPoints || 0;
     this.daoTalents = {
       kiemDao: 0, linhMach: 0, truongSinh: 0, danKhi: 0,
       ...(meta?.daoTalents || {})
     };
     this.scrolls = []; // ["thanHanh", "thienCong", "tuLinh"]
+    this.scrollLevels = { thanHanh: 0, thienCong: 0, tuLinh: 0 };
 
     const bonusLife = (this.daoTalents.truongSinh || 0) * 8;
     this.lifespan = 60.0 + bonusLife;
     this.maxLifespan = 60.0 + bonusLife;
     this.lifeNumber = 1;
     this.extremeForgeStacks = 0;
+    this.weaponRefineLv = 0; // Tôi Luyện Mũi Kiếm +0 → +5 tại Luyện Khí Đường
+    this.spiritDewTimer = 0; // Tụ Khí Linh Lộ (Dược Đường): +35% hồi Khí & +10% tốc chạy
 
     this.weaponSlots = [];
     this.weaponOriginRealm = 0;
     this.selectedReforgeSlot = 0;
-    this.elixirs = { han: 1, luu: 1, pha: 1, tho: 0 };
+    this.elixirs = { han: 1, luu: 1, pha: 1, tho: 0, linh_lo: 0 };
 
     this.maxHp = 100;
     this.maxQi = 60;
@@ -30,13 +52,15 @@ window.Player = class Player {
 
     this.facingDir = "DOWN";
     this.aimDir = "DOWN";
+    this.aimAngle = Math.PI * 0.5;
     this.lastSideDir = "RIGHT";
     this.state = "IDLE"; // IDLE | WALK | RUN | ATTACKING | DASHING | MEDITATING
     this.selectedStance = "slash";
 
-    // Bộ đếm Combat 4 pha + Chuỗi Tam Thức Liên Hoàn (1 -> 2 -> 3)
+    // Bộ đếm Combat 4 pha + Chuỗi Tam Thức Liên Hoàn (1 -> 2 -> 3) & Tam Tài Kiếm Quyết
     this.attackType = null;
     this.attackDir = "RIGHT";
+    this.attackAngle = null;
     this.attackPhase = "NONE";
     this.phaseTimer = 0;
     this.hitstopTimer = 0;
@@ -44,8 +68,11 @@ window.Player = class Player {
     this.bufferedAttack = null;
     this.bufferTimer = 0;
     this.currentSwingCrit = false;
+    this.swingUsedPerfectCrit = false;
     this.comboStep = 0;
+    this.comboStances = [];
     this.currentSwingCombo = 1;
+    this.currentSwingTamTai = false;
     this.comboResetTimer = 0;
 
     // Micro-Lunge vật lý khi chuyển WINDUP -> ACTIVE
@@ -64,8 +91,10 @@ window.Player = class Player {
     this.skillCooldown = 0;
     this.ultimateCooldown = 0;
 
-    // Hàng đợi hiệu ứng đặc biệt 3 độ tuổi & Kiếm Linh Ô 3 Nguyên Anh
+    // Hàng đợi hiệu ứng đặc biệt 3 độ tuổi, Tam Tài & Kiếm Linh Ô 3 Nguyên Anh
     this.pendingMiddlePulse = false;
+    this.pendingFire6Nova = false;
+    this.pendingTamTaiShockwave = false;
     this.swordQiQueue = [];
     this.spiritOrbitAngle = 0;
     this.spiritAutoTimer = 1.2;
@@ -75,6 +104,7 @@ window.Player = class Player {
     this.invulnTimer = 0;
     this.hurtAnimTimer = 0;
     this.hurtFlashTimer = 0;
+    this.castAnimTimer = 0;
     this.hurtPushVx = 0;
     this.hurtPushVy = 0;
     this.afterimages = [];
@@ -97,33 +127,124 @@ window.Player = class Player {
   }
 
   hasScroll(id) {
-    return Array.isArray(this.scrolls) && this.scrolls.includes(id);
+    return (Array.isArray(this.scrolls) && this.scrolls.includes(id)) || ((this.scrollLevels?.[id] || 0) > 0);
   }
 
-  addScroll(id) {
+  getScrollLevel(id) {
+    const lv = Number(this.scrollLevels?.[id]) || 0;
+    if (lv > 0) return Math.min(3, lv);
+    return (Array.isArray(this.scrolls) && this.scrolls.includes(id)) ? 1 : 0;
+  }
+
+  setScrollLevel(id, lv) {
     if (!id || !window.GAME_CONFIG.scrollTypes[id]) return false;
-    if (!Array.isArray(this.scrolls)) this.scrolls = [];
-    if (!this.scrolls.includes(id)) {
-      this.scrolls.push(id);
-      return true;
+    const clamped = Math.max(0, Math.min(3, Math.floor(lv || 0)));
+    if (!this.scrollLevels) this.scrollLevels = { thanHanh: 0, thienCong: 0, tuLinh: 0 };
+    const prev = this.getScrollLevel(id);
+    this.scrollLevels[id] = Math.max(prev, clamped);
+    if (this.scrollLevels[id] > 0) {
+      if (!Array.isArray(this.scrolls)) this.scrolls = [];
+      if (!this.scrolls.includes(id)) this.scrolls.push(id);
     }
-    return false;
+    return this.scrollLevels[id] > prev;
+  }
+
+  addScroll(id, lv = 1) {
+    return this.setScrollLevel(id, Math.max(1, lv));
+  }
+
+  getScrollDisplayList() {
+    const labels = ["", "Bậc 1", "Bậc 2 Chân Giải", "Bậc 3 Đại Thành"];
+    return Object.keys(window.GAME_CONFIG.scrollTypes).map(id => {
+      const lv = this.getScrollLevel(id);
+      if (lv <= 0) return null;
+      const base = window.GAME_CONFIG.scrollTypes[id].name.replace(" Tàn Quyển", "");
+      return `${base} (${labels[lv]})`;
+    }).filter(Boolean);
+  }
+
+  recomputeGearStats() {
+    this.gearStats = window.EquipmentSystem
+      ? window.EquipmentSystem.computeGearStats(this)
+      : {
+          maxHp: 0, maxQi: 0, hpRegen: 0, qiRegen: 0, armorPct: 0, swordDmgPct: 0,
+          slashDmgPct: 0, thrustDmgPct: 0, slamDmgPct: 0, skillDmgPct: 0,
+          critChancePct: 0, critDmgPct: 0, critHeal: 0, atkSpdPct: 0, moveSpdPct: 0,
+          cdrPct: 0, dashSavePct: 0, magnetPx: 0, forgeSpdPct: 0, luckPct: 0,
+          hazardResPct: 0, poisonResPct: 0, lavaResPct: 0, thunderResPct: 0,
+          overRealmCount: 0, equippedCount: 0, totalGearScore: 0, activeSets: [], specials: {}
+        };
+    return this.gearStats;
+  }
+
+  getGearStats() {
+    return this.gearStats || this.recomputeGearStats();
+  }
+
+  getEffectiveAppearance() {
+    return window.EquipmentSystem
+      ? window.EquipmentSystem.resolveVisualAppearance(this)
+      : this.appearance;
   }
 
   getMagnetBonus() {
-    return this.hasScroll("thanHanh") ? 45 : 0;
+    const lv = this.getScrollLevel("thanHanh");
+    return ([0, 45, 75, 110][lv] || 0) + Math.round(this.getGearStats().magnetPx || 0);
+  }
+
+  // Tổng điểm ☯ Ngộ Đạo đã đạt được (điểm dư + điểm đã khảm vào Thiên Phú Đạo Quả — F3)
+  getTotalEarnedNgoDao() {
+    const spent = Object.values(this.daoTalents || {}).reduce((sum, v) => sum + (Number(v) || 0), 0);
+    return Math.max(0, (this.ngoDaoPoints || 0) + spent);
   }
 
   getSwordDmgMult() {
     const kiemLv = this.daoTalents?.kiemDao || 0;
-    return (1 + kiemLv * 0.10) * (1 + (this.ngoDaoPoints || 0) * 0.03);
+    const totalNgoDao = this.getTotalEarnedNgoDao();
+    const refineMult = 1 + (this.weaponRefineLv || 0) * 0.07;
+    const gearMult = 1 + (this.getGearStats().swordDmgPct || 0) * 0.01;
+    const arrayMult = this.inArrayBuff ? 1.12 : 1.0;
+    const goldenMult = 1 + Math.min(3, this.goldenMeridianBonus || 0) * 0.05;
+    return (1 + kiemLv * 0.10) * (1 + totalNgoDao * 0.03) * refineMult * gearMult * arrayMult * goldenMult;
   }
 
   getForgeSpeedMult() {
     const ageMult = this.getAgeTier() === "middle" ? 1.15 : 1.0;
     const danLv = this.daoTalents?.danKhi || 0;
-    const scrollMult = this.hasScroll("thienCong") ? 1.18 : 1.0;
-    return ageMult * (1 + danLv * 0.12) * scrollMult;
+    const tcLv = this.getScrollLevel("thienCong");
+    const scrollMult = 1 + ([0, 0.18, 0.28, 0.40][tcLv] || 0);
+    const gearMult = 1 + (this.getGearStats().forgeSpdPct || 0) * 0.01;
+    return ageMult * (1 + danLv * 0.12) * scrollMult * gearMult;
+  }
+
+  getEffectiveCritChance() {
+    const base = (this.getAgeTier() === "elder" ? 0.30 : 0.06) + (this.daoTalents?.kiemDao || 0) * 0.04;
+    return Math.min(0.95, base + (this.getGearStats().critChancePct || 0) * 0.01);
+  }
+
+  getEffectiveCritMult() {
+    return 1.5 + (this.getGearStats().critDmgPct || 0) * 0.01;
+  }
+
+  getEffectiveQiRegenRate() {
+    const linhLv = this.daoTalents?.linhMach || 0;
+    const tlLv = this.getScrollLevel("tuLinh");
+    const scrollRegen = 1 + ([0, 0.22, 0.35, 0.50][tlLv] || 0);
+    const dewRegen = this.spiritDewTimer > 0 ? 1.35 : 1.0;
+    const luuRegen = this.luuBuffTimer > 0 ? 1.40 : 1.0;
+    const arrayRegen = this.inArrayBuff ? 1.25 : 1.0;
+    const goldenRegen = 1 + Math.min(3, this.goldenMeridianBonus || 0) * 0.08;
+    const baseRegen = 8.4 * (this.getAgeTier() === "elder" ? 1.25 : 1.0) * (1 + linhLv * 0.14) * scrollRegen * dewRegen * luuRegen * arrayRegen * goldenRegen;
+    return baseRegen + (this.getGearStats().qiRegen || 0);
+  }
+
+  getStancePreviewDamage(stance = "slash") {
+    const cfg = window.GAME_CONFIG.attacks[stance] || window.GAME_CONFIG.attacks.slash;
+    const gs = this.getGearStats();
+    const stPct = stance === "slash" ? gs.slashDmgPct : (stance === "thrust" ? gs.thrustDmgPct : gs.slamDmgPct);
+    const overPenalty = this.isOverRealmWeapon() ? 0.5 : 1.0;
+    const iceThrustMult = (stance === "thrust" && this.weaponSlots.includes("ice")) ? (1 + 0.20 * overPenalty) : 1.0;
+    return this.computeBaseSwordDamage(cfg.damage) * (1 + (stPct || 0) * 0.01) * iceThrustMult;
   }
 
   getAgeTier() {
@@ -131,6 +252,23 @@ window.Player = class Player {
     if (pct >= 0.55) return "young";
     if (pct >= 0.20) return "middle";
     return "elder";
+  }
+
+  getGenderLabel() {
+    return this.gender === "female" ? "Nữ Tu" : "Nam Tu";
+  }
+
+  getRobeName() {
+    return window.CharVisuals
+      ? window.CharVisuals.getRobeName(this.realmIndex, this.getEffectiveAppearance())
+      : "Áo Vải Tán Tu";
+  }
+
+  getPortraitMood() {
+    if (this.hurtFlashTimer > 0 || (this.hp / Math.max(1, this.maxHp)) < 0.28) return "hurt";
+    if (this.state === "MEDITATING") return "meditate";
+    if (this.state === "ATTACKING" || this.perfectDodgeCrit) return "battle";
+    return "calm";
   }
 
   getAgeLabel() {
@@ -146,22 +284,29 @@ window.Player = class Player {
 
   getEffectiveMoveSpeed(running = false) {
     const ageSpd = this.getAgeTier() === "elder" ? 0.90 : 1.0;
-    const scrollSpd = this.hasScroll("thanHanh") ? 1.08 : 1.0;
-    return Math.round((running ? 245 : 180) * ageSpd * scrollSpd * (this.terrainSpeedMult || 1.0));
+    const thLv = this.getScrollLevel("thanHanh");
+    const scrollSpd = 1 + ([0, 0.08, 0.13, 0.18][thLv] || 0);
+    const dewSpd = (this.spiritDewTimer || 0) > 0 ? 1.10 : 1.0;
+    const luuSpd = (this.luuBuffTimer || 0) > 0 ? 1.20 : 1.0;
+    const chillMult = (this.alphaSlowTimer || 0) > 0 ? 0.72 : 1.0;
+    const gearSpd = 1 + (this.getGearStats().moveSpdPct || 0) * 0.01;
+    return Math.round((running ? 245 : 180) * ageSpd * scrollSpd * dewSpd * luuSpd * chillMult * gearSpd * (this.terrainSpeedMult || 1.0));
   }
 
   getEffectiveMaxHp() {
     const truongLv = this.daoTalents?.truongSinh || 0;
     const base = this.getRealm().maxHp + truongLv * 18;
-    return this.getAgeTier() === "elder" ? Math.round(base * 0.90) : base;
+    const ageAdjusted = this.getAgeTier() === "elder" ? Math.round(base * 0.90) : base;
+    return ageAdjusted + Math.round(this.getGearStats().maxHp || 0);
   }
 
   getEffectiveMaxQi() {
     const linhLv = this.daoTalents?.linhMach || 0;
-    return this.getRealm().maxQi + linhLv * 12;
+    return this.getRealm().maxQi + linhLv * 12 + Math.round(this.getGearStats().maxQi || 0);
   }
 
   syncDerivedStats() {
+    this.recomputeGearStats();
     this.maxHp = this.getEffectiveMaxHp();
     this.maxQi = this.getEffectiveMaxQi();
     if (this.hp > this.maxHp) this.hp = this.maxHp;
@@ -176,6 +321,18 @@ window.Player = class Player {
     const maxS = this.getMaxWeaponSlots();
     this.selectedReforgeSlot = Math.max(0, Math.min(maxS - 1, idx));
     return this.selectedReforgeSlot;
+  }
+
+  // Đảo thứ tự Ô Nguyên Tố tự do tại Làng / Phòng Thử Nghiệm để đổi Cộng Hưởng Ô 1 + Ô 2 (F4)
+  swapWeaponSlots(idxA = 0, idxB = 1) {
+    if (this.weaponSlots.length < 2) return false;
+    const a = Math.max(0, Math.min(this.weaponSlots.length - 1, idxA));
+    const b = Math.max(0, Math.min(this.weaponSlots.length - 1, idxB));
+    if (a === b) return false;
+    const tmp = this.weaponSlots[a];
+    this.weaponSlots[a] = this.weaponSlots[b];
+    this.weaponSlots[b] = tmp;
+    return true;
   }
 
   isOverRealmWeapon() {
@@ -203,25 +360,36 @@ window.Player = class Player {
     return this.realmIndex >= 3 && this.weaponSlots.length >= 1;
   }
 
+  // Ưu tiên nghiêm ngặt Cộng Hưởng từ Ô 1 + Ô 2 (chỉ xét sang Ô 3 nếu Ô 1 === Ô 2 — F4)
   getResonance() {
-    const uniq = [...new Set(this.weaponSlots)].sort();
-    for (let i = 0; i < uniq.length; i++) {
-      for (let j = i + 1; j < uniq.length; j++) {
-        const key = `${uniq[i]}+${uniq[j]}`;
-        if (window.GAME_CONFIG.resonances[key]) return window.GAME_CONFIG.resonances[key];
-      }
+    if (this.weaponSlots.length < 2) return null;
+    const s0 = this.weaponSlots[0];
+    const s1 = this.weaponSlots[1];
+    if (s0 && s1 && s0 !== s1) {
+      const key01 = [s0, s1].sort().join("+");
+      if (window.GAME_CONFIG.resonances[key01]) return window.GAME_CONFIG.resonances[key01];
+    }
+    const s2 = this.weaponSlots[2];
+    if (s0 && s2 && s0 !== s2) {
+      const key02 = [s0, s2].sort().join("+");
+      if (window.GAME_CONFIG.resonances[key02]) return window.GAME_CONFIG.resonances[key02];
+    }
+    if (s1 && s2 && s1 !== s2) {
+      const key12 = [s1, s2].sort().join("+");
+      if (window.GAME_CONFIG.resonances[key12]) return window.GAME_CONFIG.resonances[key12];
     }
     return null;
   }
 
   getArtifactName() {
-    if (this.weaponSlots.length === 0) return "Phôi Kiếm Sắt Thô";
+    const refineTag = (this.weaponRefineLv || 0) > 0 ? ` [Tôi +${this.weaponRefineLv}]` : "";
+    if (this.weaponSlots.length === 0) return "Phôi Kiếm Sắt Thô" + refineTag;
     const main = this.weaponSlots[0];
     const b = window.GAME_CONFIG.biomes.find(x => x.id === main);
     const awk = this.getAwakeningType();
     const suffix = this.extremeForgeStacks > 0 ? ` +${this.extremeForgeStacks}` : "";
     const awkTag = awk ? " [Thức Tỉnh]" : "";
-    return (b ? b.weaponName : "Bản Mệnh Linh Kiếm") + suffix + awkTag;
+    return (b ? b.weaponName : "Bản Mệnh Linh Kiếm") + suffix + refineTag + awkTag;
   }
 
   getArtifactSpriteKey(slotIdx = 0) {
@@ -247,8 +415,9 @@ window.Player = class Player {
       : Math.max(this.weaponOriginRealm, this.realmIndex);
   }
 
-  // Cho phép Đột Phá ở Luyện Khí / Trúc Cơ / Kim Đan, VÀ Độ Kiếp Phi Thăng ở đỉnh Nguyên Anh (realmIndex === 3)!
+  // Đột Phá ở Luyện Khí..Nguyên Anh, VÀ ở Hóa Thần (realmIndex === 4) cho phép mở Vòng Lặp Hóa Thần Viên Mãn (F10)!
   canBreakthrough() {
+    if (this.realmIndex === 4) return true;
     return this.realmIndex <= 3 && this.exp >= this.getRealm().expNeed;
   }
 
@@ -268,6 +437,7 @@ window.Player = class Player {
 
   updateAimFromInput(ix, iy) {
     if (ix === 0 && iy === 0) return;
+    this.aimAngle = Math.atan2(iy, ix);
     if (Math.abs(ix) >= Math.abs(iy)) {
       this.aimDir = ix >= 0 ? "RIGHT" : "LEFT";
     } else {
@@ -287,19 +457,26 @@ window.Player = class Player {
     return true;
   }
 
-  triggerAttack(stance, dirOverride = null) {
+  consumePerfectDodgeCrit() {
+    if (this.swingUsedPerfectCrit) {
+      this.perfectDodgeCrit = false;
+      this.swingUsedPerfectCrit = false;
+    }
+  }
+
+  triggerAttack(stance, dirOverride = null, exactAngle = null) {
     const atk = stance || this.selectedStance;
     const targetDir = dirOverride || this.aimDir || this.facingDir;
     const bufferWindow = window.GAME_CONFIG.inputBufferMs || 150;
 
     if (this.state === "ATTACKING") {
-      this.bufferedAttack = { stance: atk, dir: targetDir };
+      this.bufferedAttack = { stance: atk, dir: targetDir, angle: exactAngle };
       this.bufferTimer = bufferWindow;
       return;
     }
     if (this.state === "DASHING") {
       if (this.dashTimer <= 110) {
-        this.bufferedAttack = { stance: atk, dir: targetDir };
+        this.bufferedAttack = { stance: atk, dir: targetDir, angle: exactAngle };
         this.bufferTimer = bufferWindow;
       }
       return;
@@ -309,36 +486,52 @@ window.Player = class Player {
       this.qi -= 4;
     }
 
-    // Nhịp Tam Thức Liên Hoàn (1 -> 2 -> 3)
+    // Nhịp Tam Thức Liên Hoàn (1 -> 2 -> 3) + Tam Tài Kiếm Quyết (3 thế khác nhau J+K+L — F16)
     if (this.comboResetTimer > 0 && this.comboStep < 3) {
       this.comboStep++;
+      this.comboStances.push(atk);
     } else {
       this.comboStep = 1;
+      this.comboStances = [atk];
     }
     this.currentSwingCombo = this.comboStep;
-    this.comboResetTimer = 1650;
+    this.currentSwingTamTai = (this.currentSwingCombo === 3 && new Set(this.comboStances).size === 3);
+    this.comboResetTimer = 1750;
 
     this.state = "ATTACKING";
     this.attackType = atk;
     this.attackDir = targetDir;
+    if (typeof exactAngle === "number" && Number.isFinite(exactAngle)) {
+      this.attackAngle = exactAngle;
+      this.aimAngle = exactAngle;
+    } else if (atk === "thrust" && typeof this.aimAngle === "number") {
+      this.attackAngle = this.aimAngle;
+    } else {
+      const dv = this.getDirectionVector(targetDir);
+      this.attackAngle = Math.atan2(dv.dy, dv.dx);
+    }
     this.facingDir = targetDir;
     this.aimDir = targetDir;
     if (targetDir === "LEFT" || targetDir === "RIGHT") this.lastSideDir = targetDir;
 
     const cfg = window.GAME_CONFIG.attacks[atk];
     const ageSpd = this.getAgeTier() === "young" ? 0.90 : 1.0;
+    const arraySpd = this.inArrayBuff ? (1 / 1.12) : 1.0;
+    const gearSpd = 1 / (1 + (this.getGearStats().atkSpdPct || 0) * 0.01);
     this.attackPhase = "WINDUP";
-    this.phaseTimer = cfg.windup * ageSpd * window.GAME_CONFIG.attackSpeedMultiplier;
+    this.phaseTimer = cfg.windup * ageSpd * arraySpd * gearSpd * window.GAME_CONFIG.attackSpeedMultiplier;
     this.lungeRemaining = 0;
     this.hasHitSet.clear();
     this.currentSwingCrit = false;
+    this.swingUsedPerfectCrit = false;
     this.expression = this.currentSwingCombo === 3 ? 2 : 1;
     this.exprTimer = 480;
     this.isMakingNoise = true;
 
     if (window.Audio8Bit) {
       window.Audio8Bit.play(atk);
-      if (this.currentSwingCombo === 3) window.Audio8Bit.play("combo3");
+      if (this.currentSwingTamTai) window.Audio8Bit.play("tam_tai");
+      else if (this.currentSwingCombo === 3) window.Audio8Bit.play("combo3");
     }
   }
 
@@ -353,7 +546,10 @@ window.Player = class Player {
     }
 
     const baseCost = isYoungSecondStep ? 5 : 10;
-    const dashCost = this.hasScroll("tuLinh") ? Math.max(4, Math.round(baseCost * 0.85)) : baseCost;
+    const tlLv = this.getScrollLevel("tuLinh");
+    const gsDash = this.getGearStats();
+    const dashMult = ([1.0, 0.85, 0.76, 0.68][tlLv] || 1.0) * (1 - (gsDash.dashSavePct || 0) * 0.01);
+    const dashCost = Math.max(2, Math.round(baseCost * dashMult));
     if (this.qi < dashCost) return false;
     this.qi -= dashCost;
 
@@ -368,6 +564,7 @@ window.Player = class Player {
     const len = Math.hypot(dx, dy) || 1;
     this.dashDirX = dx / len;
     this.dashDirY = dy / len;
+    this.aimAngle = Math.atan2(this.dashDirY, this.dashDirX);
     if (Math.abs(this.dashDirX) >= Math.abs(this.dashDirY)) {
       this.facingDir = this.dashDirX >= 0 ? "RIGHT" : "LEFT";
       this.lastSideDir = this.facingDir;
@@ -376,9 +573,11 @@ window.Player = class Player {
     }
     this.aimDir = this.facingDir;
 
-    // Lướt Phản Kích (Perfect Dodge — Nhóm 1.1): né đúng khoảnh khắc quái/Boss vung đòn -> +12 Linh Lực & Tất Bạo!
     if (dangerNear) {
       this.qi = Math.min(this.maxQi, this.qi + 12);
+      if (gsDash.specials?.wanderer_6) {
+        this.hp = Math.min(this.maxHp, this.hp + 12);
+      }
       this.perfectDodgeCrit = true;
       this.justPerfectDodged = true;
       this.afterimages.push({ x: this.x, y: this.y, dir: this.facingDir, alpha: 0.92, gold: true });
@@ -397,7 +596,7 @@ window.Player = class Player {
       if (!isYoungSecondStep) {
         this.doubleDashWindow = 850;
         this.usedDoubleDash = false;
-        this.dashCooldown = 140; // Khoảng nghỉ cực ngắn trước nhịp lướt thứ 2
+        this.dashCooldown = 140;
       } else {
         this.usedDoubleDash = true;
         this.doubleDashWindow = 0;
@@ -415,7 +614,6 @@ window.Player = class Player {
     return true;
   }
 
-  // Kỹ năng chủ động Pháp Bảo Chuột Phải (Vũ khí vượt cảnh giới tốn x2 Linh Lực theo GDD!)
   triggerArtifactSkill(targetX = null, targetY = null) {
     if (this.skillCooldown > 0) {
       return { ok: false, reason: `Kỹ năng đang hồi (${(this.skillCooldown / 1000).toFixed(1)}s)!` };
@@ -427,11 +625,13 @@ window.Player = class Player {
     }
 
     this.qi -= qiCost;
-    this.skillCooldown = window.GAME_CONFIG.skillCooldownMs || 4000;
+    const cdrMult = 1 - (this.getGearStats().cdrPct || 0) * 0.01;
+    this.skillCooldown = Math.round((window.GAME_CONFIG.skillCooldownMs || 4000) * cdrMult);
 
     if (targetX !== null && targetY !== null && this.state !== "ATTACKING") {
       const dx = targetX - this.x;
       const dy = targetY - (this.y - 22);
+      this.aimAngle = Math.atan2(dy, dx);
       if (Math.abs(dx) >= Math.abs(dy)) {
         this.facingDir = dx >= 0 ? "RIGHT" : "LEFT";
         this.lastSideDir = this.facingDir;
@@ -456,7 +656,6 @@ window.Player = class Player {
     };
   }
 
-  // Đại Chiêu Tối Thượng [V] ở Nguyên Anh: Vạn Kiếm Quy Tông (50 Qi, Hồi 18s)
   triggerUltimateVanKiem() {
     if (!this.canCastUltimate()) {
       return { ok: false, reason: "Cần đạt Nguyên Anh & có Pháp Bảo để khai triển Vạn Kiếm Quy Tông!" };
@@ -469,15 +668,22 @@ window.Player = class Player {
       return { ok: false, reason: `Cần ${cost} Linh Lực để triệu Vạn Kiếm!` };
     }
     this.qi -= cost;
-    this.ultimateCooldown = window.GAME_CONFIG.ultimateCooldownMs || 18000;
+    const cdrMult = 1 - (this.getGearStats().cdrPct || 0) * 0.01;
+    this.ultimateCooldown = Math.round((window.GAME_CONFIG.ultimateCooldownMs || 18000) * cdrMult);
     if (this.state === "MEDITATING") this.state = "IDLE";
     this.expression = 2;
     this.exprTimer = 900;
     return { ok: true, elems: [...this.weaponSlots] };
   }
 
-  takeDamage(dmg, sourceX = null, sourceY = null) {
+  takeDamage(dmg, sourceX = null, sourceY = null, ignoreArmor = false) {
     if (this.invulnTimer > 0) return false;
+    if (this.godMode) {
+      dmg = 0;
+    } else if (!ignoreArmor) {
+      const armor = this.getGearStats().armorPct || 0;
+      if (armor > 0) dmg = Math.max(1, Math.round(dmg * (1 - armor * 0.01)));
+    }
     this.hp = Math.max(0, this.hp - dmg);
     this.invulnTimer = 560;
     this.hurtAnimTimer = 270;
@@ -505,6 +711,13 @@ window.Player = class Player {
     return { dx: 0, dy: 1 };
   }
 
+  getAttackVector() {
+    if (this.attackType === "thrust" && typeof this.attackAngle === "number" && Number.isFinite(this.attackAngle)) {
+      return { dx: Math.cos(this.attackAngle), dy: Math.sin(this.attackAngle) };
+    }
+    return this.getDirectionVector(this.attackDir);
+  }
+
   computeBaseSwordDamage(rawDmg) {
     const overPenalty = this.isOverRealmWeapon() ? 0.5 : 1.0;
     const res = this.getResonance();
@@ -519,13 +732,23 @@ window.Player = class Player {
   getActiveHitbox() {
     if (this.state !== "ATTACKING" || this.attackPhase !== "ACTIVE") return null;
     const cfg = window.GAME_CONFIG.attacks[this.attackType];
-    const { dx, dy } = this.getDirectionVector(this.attackDir);
+    const { dx, dy } = this.getAttackVector();
 
     const isFinisher = (this.currentSwingCombo === 3);
-    const sizeScale = isFinisher ? 1.22 : 1.0;
-    const isVertical = (dy !== 0);
-    const w = Math.round((isVertical ? cfg.hitboxH : cfg.hitboxW) * sizeScale);
-    const h = Math.round((isVertical ? cfg.hitboxW : cfg.hitboxH) * sizeScale);
+    const isTamTai = !!this.currentSwingTamTai;
+    const sizeScale = (isFinisher ? 1.22 : 1.0) * (isTamTai ? 1.12 : 1.0);
+
+    // Đâm 8 hướng / góc con trỏ: mở rộng AABB bao phủ đường đâm xiên mượt mà
+    let w, h;
+    if (this.attackType === "thrust") {
+      const ax = Math.abs(dx), ay = Math.abs(dy);
+      w = Math.round((ax * cfg.hitboxW + ay * cfg.hitboxH) * sizeScale);
+      h = Math.round((ay * cfg.hitboxW + ax * cfg.hitboxH) * sizeScale);
+    } else {
+      const isVertical = (Math.abs(dy) > Math.abs(dx));
+      w = Math.round((isVertical ? cfg.hitboxH : cfg.hitboxW) * sizeScale);
+      h = Math.round((isVertical ? cfg.hitboxW : cfg.hitboxH) * sizeScale);
+    }
     const cx = this.x + dx * cfg.offset;
     const cy = (this.y - 20) + dy * cfg.offset;
 
@@ -534,8 +757,13 @@ window.Player = class Player {
       ? (1 + 0.20 * overPenalty) : 1.0;
     const thunderBiomeMult = (this.inThunderBiome && this.weaponSlots.includes("thunder"))
       ? 1.20 : 1.0;
-    const critMult = this.currentSwingCrit ? 1.5 : 1.0;
-    const comboMult = isFinisher ? 1.35 : 1.0;
+    const gs = this.getGearStats();
+    const stPct = this.attackType === "slash" ? gs.slashDmgPct : (this.attackType === "thrust" ? gs.thrustDmgPct : gs.slamDmgPct);
+    const stanceGearMult = 1 + (stPct || 0) * 0.01;
+    const critMult = this.currentSwingCrit ? this.getEffectiveCritMult() : 1.0;
+    const fire6Bonus = (isFinisher && gs.specials?.fire_6) ? 0.25 : 0;
+    const tamTaiBonus = isTamTai ? 0.25 : 0;
+    const comboMult = isFinisher ? (1.35 + fire6Bonus + tamTaiBonus) : 1.0;
 
     return {
       x: cx - w / 2,
@@ -547,11 +775,12 @@ window.Player = class Player {
       w,
       h,
       damage: Math.max(1, Math.round(
-        this.computeBaseSwordDamage(cfg.damage) * iceThrustMult * thunderBiomeMult * critMult * comboMult
+        this.computeBaseSwordDamage(cfg.damage) * stanceGearMult * iceThrustMult * thunderBiomeMult * critMult * comboMult
       )),
       attackType: this.attackType,
       isCrit: this.currentSwingCrit,
       isFinisher,
+      isTamTai,
       overPenalty,
       knockback: Math.round((cfg.knockback || 120) * (isFinisher ? 1.25 : 1.0)),
       hitstop: cfg.hitstop + (isFinisher ? 18 : 0),
@@ -567,17 +796,32 @@ window.Player = class Player {
 
     this.updateAimFromInput(input.x, input.y);
 
-    const linhLv = this.daoTalents?.linhMach || 0;
-    const scrollRegen = this.hasScroll("tuLinh") ? 1.22 : 1.0;
-    const baseRegen = 8.4 * (this.getAgeTier() === "elder" ? 1.25 : 1.0) * (1 + linhLv * 0.14) * scrollRegen;
+    if (this.spiritDewTimer > 0) {
+      this.spiritDewTimer = Math.max(0, this.spiritDewTimer - dt);
+    }
+    if (this.luuBuffTimer > 0) {
+      this.luuBuffTimer = Math.max(0, this.luuBuffTimer - dt);
+    }
+    if (this.herbUseCooldown > 0) {
+      this.herbUseCooldown = Math.max(0, this.herbUseCooldown - dt);
+    }
+    if (this.alphaSlowTimer > 0) {
+      this.alphaSlowTimer = Math.max(0, this.alphaSlowTimer - dt);
+    }
+
+    const gsNow = this.getGearStats();
+    const baseRegen = this.getEffectiveQiRegenRate();
     const medMult = this.state === "MEDITATING" ? 2.2 : 1.0;
     this.qi = Math.min(this.maxQi, this.qi + baseRegen * medMult * dt);
+    if (gsNow.hpRegen > 0 && this.hp > 0 && this.hp < this.maxHp) {
+      this.hp = Math.min(this.maxHp, this.hp + gsNow.hpRegen * dt);
+    }
     if (this.state === "MEDITATING") {
       this.hp = Math.min(this.maxHp, this.hp + 3.5 * dt);
       this.meditateCycle += dt * 5.8;
     }
 
-    if (!this.inSafeZone) {
+    if (!this.inSafeZone && !this.freezeLifespan) {
       this.lifespan = Math.max(0, this.lifespan - dt * 0.05);
     }
 
@@ -592,11 +836,15 @@ window.Player = class Player {
     if (this.ultimateCooldown > 0) this.ultimateCooldown = Math.max(0, this.ultimateCooldown - dtMs);
     if (this.comboResetTimer > 0 && this.state !== "ATTACKING") {
       this.comboResetTimer = Math.max(0, this.comboResetTimer - dtMs);
-      if (this.comboResetTimer <= 0) this.comboStep = 0;
+      if (this.comboResetTimer <= 0) {
+        this.comboStep = 0;
+        this.comboStances = [];
+      }
     }
     if (this.invulnTimer > 0) this.invulnTimer = Math.max(0, this.invulnTimer - dtMs);
     if (this.hurtAnimTimer > 0) this.hurtAnimTimer = Math.max(0, this.hurtAnimTimer - dtMs);
     if (this.hurtFlashTimer > 0) this.hurtFlashTimer = Math.max(0, this.hurtFlashTimer - dtMs);
+    if (this.castAnimTimer > 0) this.castAnimTimer = Math.max(0, this.castAnimTimer - dt);
     if (this.bufferTimer > 0) {
       this.bufferTimer -= dtMs;
       if (this.bufferTimer <= 0) this.bufferedAttack = null;
@@ -628,7 +876,7 @@ window.Player = class Player {
     }
     this.isMakingNoise = false;
 
-    // 1. ĐANG ĐÁNH: Root Motion Lock + Micro-Lunge + Hiệu ứng Tam Thức / Lão Niên Kiếm Khí / Trung Niên Gom Trận
+    // 1. ĐANG ĐÁNH: Root Motion Lock + Micro-Lunge + Hiệu ứng Tam Thức / Tam Tài / Lão Niên Kiếm Khí / Trung Niên Gom Trận
     if (this.state === "ATTACKING") {
       this.isMakingNoise = true;
       this.facingDir = this.attackDir;
@@ -643,33 +891,55 @@ window.Player = class Player {
 
       this.phaseTimer -= dtMs;
       const cfg = window.GAME_CONFIG.attacks[this.attackType];
-      const mult = (this.getAgeTier() === "young" ? 0.90 : 1.0) * window.GAME_CONFIG.attackSpeedMultiplier;
+      const arraySpd = this.inArrayBuff ? (1 / 1.12) : 1.0;
+      const gearSpd = 1 / (1 + (this.getGearStats().atkSpdPct || 0) * 0.01);
+      const mult = (this.getAgeTier() === "young" ? 0.90 : 1.0) * arraySpd * gearSpd * window.GAME_CONFIG.attackSpeedMultiplier;
 
       if (this.phaseTimer <= 0) {
         if (this.attackPhase === "WINDUP") {
           this.attackPhase = "ACTIVE";
           this.phaseTimer = cfg.active * mult;
 
-          const baseCritChance = (this.getAgeTier() === "elder" ? 0.30 : 0.06) + (this.daoTalents?.kiemDao || 0) * 0.04;
+          const baseCritChance = this.getEffectiveCritChance();
+          // Giữ trạng thái Tất Bạo (perfectDodgeCrit) cho tới khi đòn kiếm thực sự chém trúng mục tiêu (F16)!
           if (this.perfectDodgeCrit) {
             this.currentSwingCrit = true;
-            this.perfectDodgeCrit = false;
+            this.swingUsedPerfectCrit = true;
           } else {
             this.currentSwingCrit = (Math.random() < baseCritChance);
+            this.swingUsedPerfectCrit = false;
           }
 
-          const { dx, dy } = this.getDirectionVector(this.attackDir);
+          const { dx, dy } = this.getAttackVector();
           this.lungeDirX = dx;
           this.lungeDirY = dy;
           this.lungeRemaining = cfg.lunge || 9;
 
-          // Trung Niên: Nhịp 3 Tam Thức phát Chấn Khí Gom Trận
           if (this.currentSwingCombo === 3 && this.getAgeTier() === "middle") {
             this.pendingMiddlePulse = true;
           }
+          if (this.currentSwingCombo === 3 && this.getGearStats().specials?.fire_6) {
+            this.pendingFire6Nova = true;
+          }
+          if (this.currentSwingTamTai) {
+            this.pendingTamTaiShockwave = true;
+          }
 
-          // Lão Niên: Khi nổ Chí Mạng tự phóng thêm 1 đạo Kiếm Khí tầm xa 260px!
-          if (this.currentSwingCrit && this.getAgeTier() === "elder") {
+          // Lão Niên: Khi nổ Chí Mạng (hoặc Tam Nguyên Vạn Kiếm Nhịp 3) tự phóng thêm Kiếm Khí tầm xa!
+          const awk = this.getAwakeningType();
+          if (this.currentSwingCombo === 3 && awk && awk.mode === "tri") {
+            [-0.22, 0, 0.22].forEach((off, idx) => {
+              const baseA = Math.atan2(dy, dx) + off;
+              this.swordQiQueue.push({
+                x: this.x + Math.cos(baseA) * 26,
+                y: this.y - 22 + Math.sin(baseA) * 26,
+                dx: Math.cos(baseA),
+                dy: Math.sin(baseA),
+                elem: this.weaponSlots[idx % this.weaponSlots.length] || "none",
+                damage: Math.max(10, Math.round(this.computeBaseSwordDamage(20)))
+              });
+            });
+          } else if (this.currentSwingCrit && this.getAgeTier() === "elder") {
             const mainElem = this.weaponSlots[0] || "none";
             this.swordQiQueue.push({
               x: this.x + dx * 26,
@@ -692,7 +962,7 @@ window.Player = class Player {
             this.bufferedAttack = null;
             this.state = "IDLE";
             this.attackPhase = "NONE";
-            this.triggerAttack(nxt.stance, nxt.dir);
+            this.triggerAttack(nxt.stance, nxt.dir, nxt.angle);
             return;
           }
         } else {
@@ -701,7 +971,7 @@ window.Player = class Player {
           if (this.bufferedAttack) {
             const nxt = this.bufferedAttack;
             this.bufferedAttack = null;
-            this.triggerAttack(nxt.stance, nxt.dir);
+            this.triggerAttack(nxt.stance, nxt.dir, nxt.angle);
           }
         }
       }
@@ -723,7 +993,7 @@ window.Player = class Player {
         if (this.bufferedAttack) {
           const nxt = this.bufferedAttack;
           this.bufferedAttack = null;
-          this.triggerAttack(nxt.stance, nxt.dir);
+          this.triggerAttack(nxt.stance, nxt.dir, nxt.angle);
         }
       }
       return;
@@ -734,9 +1004,7 @@ window.Player = class Player {
     if (len > 0) {
       const nx = input.x / len;
       const ny = input.y / len;
-      const ageSpd = this.getAgeTier() === "elder" ? 0.90 : 1.0;
-      const scrollSpd = this.hasScroll("thanHanh") ? 1.08 : 1.0;
-      const speed = (input.shift ? 245 : 180) * ageSpd * scrollSpd * (this.terrainSpeedMult || 1.0);
+      const speed = this.getEffectiveMoveSpeed(input.shift);
       this.state = input.shift ? "RUN" : "WALK";
       this.isMakingNoise = input.shift;
       this.x += nx * speed * dt;
@@ -785,7 +1053,6 @@ window.Player = class Player {
     return "chibi_young";
   }
 
-  // Vẽ thanh Bản Mệnh Kiếm 8-bit (hoặc Phôi Kiếm Sắt) chuẩn góc hướng mũi kiếm (sword_*.png hướng -45 độ)
   drawBladeAt(ctx, x, y, dirRad, sz = 36, slotIdx = 0, glowColor = null) {
     const swKey = this.getArtifactSpriteKey(slotIdx);
     const swImg = swKey ? window.Assets.get(swKey) : null;
@@ -803,7 +1070,6 @@ window.Player = class Player {
       ctx.rotate(dirRad + Math.PI * 0.25);
       ctx.drawImage(swImg, -sz / 2, -sz / 2, sz, sz);
     } else {
-      // Phôi Kiếm Sắt Thô 8-bit khi chưa đúc nguyên tố
       ctx.rotate(dirRad);
       ctx.fillStyle = "#1b140e";
       ctx.fillRect(-6, -3, 28, 6);
@@ -815,30 +1081,45 @@ window.Player = class Player {
     ctx.restore();
   }
 
+  triggerCastPose(dur = 0.38) {
+    this.castAnimTimer = dur;
+  }
+
   draw(ctx, debug = false, forceMeditate = false) {
-    const chibiImg = window.Assets.get(this.getChibiKey());
-    const sz = 92;
+    const sz = 96;
+    const tier = this.getAgeTier();
+    const isMeditatingNow = forceMeditate || this.state === "MEDITATING";
     const res = this.getResonance();
     const mainBiome = this.weaponSlots.length ? window.GAME_CONFIG.biomes.find(b => b.id === this.weaponSlots[0]) : null;
     const auraColor = res ? res.color : (mainBiome ? mainBiome.accentColor : null);
+    const effApp = this.getEffectiveAppearance();
+    const cv = window.CharVisuals;
+    const pose = cv ? cv.resolvePose(this, isMeditatingNow) : null;
+    const charSheet = (cv && pose)
+      ? cv.getCharacterSheet({
+          gender: this.gender,
+          ageTier: tier,
+          realmIndex: this.realmIndex,
+          corrupted: false,
+          appearance: effApp
+        }, pose.row)
+      : null;
 
-    // 1. Vẽ Tàn Ảnh Lướt Né / Tàn Ảnh Hoàng Kim (Perfect Dodge)
+    // 1. Vẽ Tàn Ảnh Lướt Né / Tàn Ảnh Hoàng Kim
     for (const a of this.afterimages) {
-      const dashStrip = window.Assets.get("player_dash_side");
       ctx.save();
-      ctx.globalAlpha = a.alpha * 0.75;
+      ctx.globalAlpha = a.alpha * 0.72;
       ctx.translate(Math.round(a.x), Math.round(a.y));
-      if (dashStrip && (a.dir === "LEFT" || a.dir === "RIGHT")) {
+      if (charSheet && cv) {
+        const aRow = a.dir === "UP" ? cv.ROWS.DASH_UP : (a.dir === "DOWN" ? cv.ROWS.DASH_DOWN : cv.ROWS.DASH_SIDE);
+        if (cv.ensureRowBaked) cv.ensureRowBaked(charSheet, aRow);
         if (a.dir === "LEFT") ctx.scale(-1, 1);
         window.SpriteFX.drawTinted(
-          ctx, dashStrip, 1 * 96, 0, 96, 96,
-          -sz / 2, -sz + 6, sz, sz,
-          a.gold ? "#ffd647" : "#45f0df", a.gold ? 0.65 : 0.25
+          ctx, charSheet,
+          3 * cv.CELL, aRow * cv.CELL, cv.CELL, cv.CELL,
+          -sz / 2, -sz + 11, sz, sz,
+          a.gold ? "#ffd647" : (auraColor || "#45f0df"), a.gold ? 0.65 : 0.30
         );
-      } else if (chibiImg) {
-        const f = a.dir === "DOWN" ? 0 : (a.dir === "UP" ? 3 : 2);
-        if (a.dir === "LEFT") ctx.scale(-1, 1);
-        ctx.drawImage(chibiImg, f * 48, 0, 48, 48, -40, -76, 80, 80);
       }
       ctx.restore();
     }
@@ -846,245 +1127,138 @@ window.Player = class Player {
     ctx.save();
     ctx.translate(Math.round(this.x), Math.round(this.y));
 
-    // 2. Bóng chân + Hào quang Tất Bạo (Perfect Dodge) + Chấm chỉ hướng 4-Dir
-    ctx.fillStyle = "rgba(20, 14, 10, 0.36)";
-    ctx.fillRect(-18, -2, 36, 8);
+    // 2. Bóng chân + Hào Quang Dưới Chân 5 Cảnh Giới + Bộ 6 Món
+    if (cv) {
+      cv.drawUnderAura(ctx, this.realmIndex, this.idleCycle, auraColor, isMeditatingNow ? "MEDITATING" : this.state, false, effApp);
+    } else {
+      ctx.fillStyle = "rgba(20, 14, 10, 0.36)";
+      ctx.fillRect(-18, -2, 36, 8);
+    }
+
+    // Vòng Nhân Trận Hợp Nhất khi đứng trong kết giới Trận Pháp (F18)
+    if (this.inArrayBuff) {
+      ctx.save();
+      ctx.strokeStyle = "#45f0df";
+      ctx.lineWidth = 2;
+      ctx.globalAlpha = 0.68 + Math.sin(this.idleCycle * 4) * 0.18;
+      ctx.beginPath();
+      ctx.ellipse(0, 1, 29, 11, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
 
     if (this.perfectDodgeCrit) {
       ctx.save();
       ctx.strokeStyle = "#ffd647";
       ctx.lineWidth = 2.5;
       ctx.beginPath();
-      ctx.ellipse(0, -2, 24, 9, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, -2, 25, 9.5, 0, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
     }
 
-    const aimVec = this.getDirectionVector(this.aimDir || this.facingDir);
+    const aimCos = Math.cos(this.aimAngle || 0);
+    const aimSin = Math.sin(this.aimAngle || 0);
     ctx.save();
-    ctx.fillStyle = this.perfectDodgeCrit ? "#ffd647" : "rgba(69, 240, 223, 0.78)";
+    ctx.fillStyle = this.perfectDodgeCrit ? "#ffd647" : (this.thuLiemMode ? "#7ef9ec" : (auraColor || "rgba(69, 240, 223, 0.78)"));
     ctx.strokeStyle = "#14100d";
     ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.arc(aimVec.dx * 22, 2 + aimVec.dy * 14, 3.5, 0, Math.PI * 2);
+    ctx.arc(aimCos * 22, 2 + aimSin * 14, 3.5, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
     ctx.restore();
 
-    // 3. Phi Kiếm Hộ Thể lơ lửng sau lưng khi không vung kiếm (Nhóm 1.2)
+    // 3. Dị Tượng / Pháp Tướng Sau Lưng Nhân Vật
+    if (cv) {
+      cv.drawBackAura(ctx, this.realmIndex, this.idleCycle, auraColor, false, effApp);
+    }
+
+    // 4. Phi Kiếm Hộ Thể lơ lửng sau lưng khi không vung kiếm
     if (this.state !== "ATTACKING") {
-      const hoverY = -44 + Math.sin(this.idleCycle * 1.4) * 3.5;
-      const sideOffset = this.facingDir === "LEFT" ? 18 : (this.facingDir === "RIGHT" ? -18 : -16);
+      const hoverY = -48 + Math.sin(this.idleCycle * 1.4) * 3.5 - (isMeditatingNow && this.realmIndex >= 2 ? 8 : 0);
+      const sideOffset = this.facingDir === "LEFT" ? 19 : (this.facingDir === "RIGHT" ? -19 : -17);
       this.drawBladeAt(ctx, sideOffset, hoverY, -Math.PI * 0.62, 34, 0, auraColor);
     }
 
-    // 4. Kiếm Linh Thức Tỉnh (Ô 3 Nguyên Anh — Nhóm 4.2): bay vòng quanh chủ nhân
+    // 5. Kiếm Linh Thức Tỉnh (Ô 3 Nguyên Anh)
     if (this.hasAwakenedSpiritSword()) {
-      const ox = Math.cos(this.spiritOrbitAngle) * 38;
-      const oy = -34 + Math.sin(this.spiritOrbitAngle) * 16;
-      this.drawBladeAt(ctx, ox, oy, this.spiritOrbitAngle + Math.PI * 0.5, 30, 2, "#ffd647");
+      const ox = Math.cos(this.spiritOrbitAngle) * 40;
+      const oy = -38 + Math.sin(this.spiritOrbitAngle) * 16;
+      this.drawBladeAt(ctx, ox, oy, this.spiritOrbitAngle + Math.PI * 0.5, 30, 2, this.thuLiemMode ? "#7ef9ec" : "#ffd647");
     }
 
     let bobY = 0;
-    let breathH = 0;
     let windupPullX = 0;
     let windupPullY = 0;
 
-    if (this.state === "IDLE" && !forceMeditate) {
-      breathH = Math.round(Math.sin(this.idleCycle) * 1.6);
-    } else if (this.state === "WALK" || this.state === "RUN") {
-      bobY = -Math.abs(Math.round(Math.sin(this.walkCycle * Math.PI * 0.5) * 3));
-    } else if (this.state === "ATTACKING") {
-      const { dx, dy } = this.getDirectionVector(this.attackDir);
+    if (this.state === "ATTACKING") {
+      const { dx, dy } = this.getAttackVector();
       if (this.attackPhase === "WINDUP") {
-        windupPullX = -dx * 4;
-        windupPullY = -dy * 4;
-      } else if (this.attackPhase === "ACTIVE" && dy !== 0) {
-        // Nhấn rõ nhịp rướn thân theo trục dọc UP / DOWN
-        windupPullY = dy * 5;
+        windupPullX = -dx * 3;
+        windupPullY = -dy * 3;
+      } else if (this.attackPhase === "ACTIVE" && Math.abs(dy) > 0.3) {
+        windupPullY = dy * 4;
       }
     }
 
-    // 5. Chọn đúng dải Sprite 96x96
-    const tier = this.getAgeTier();
-    const isMeditatingNow = forceMeditate || this.state === "MEDITATING";
-    let stripKey = null;
-    let stripFrame = 0;
-    let stripFlip = false;
-
-    if (isMeditatingNow) {
-      stripKey = "player_meditate";
-      stripFrame = Math.floor(this.meditateCycle) % 4;
-      stripFlip = false;
-    } else if (this.hurtAnimTimer > 0 && this.state !== "ATTACKING" && this.state !== "DASHING") {
-      stripKey = "player_hurt_reincarnate";
-      stripFrame = this.hurtAnimTimer > 180 ? 0 : (this.hurtAnimTimer > 90 ? 1 : 2);
-      stripFlip = (this.facingDir === "LEFT");
-    } else if (this.state === "ATTACKING") {
-      if (this.attackDir === "UP") {
-        if (tier === "middle" || tier === "elder") {
-          stripKey = tier === "elder" ? "stage_elder_anim" : "stage_middle_anim";
-          stripFrame = 1;
-        } else {
-          stripKey = "player_walk_up";
-          stripFrame = this.attackPhase === "WINDUP" ? 0 : (this.attackPhase === "ACTIVE" ? 2 : 1);
-        }
-        stripFlip = (this.attackPhase === "ACTIVE" && this.attackType === "slash");
-      } else if (this.attackDir === "DOWN") {
-        if (this.attackType === "slash") {
-          stripKey = "player_slash_down";
-          stripFrame = this.attackPhase === "WINDUP" ? 1 : (this.attackPhase === "ACTIVE" ? 2 : 3);
-          stripFlip = false;
-        } else if (tier === "middle" || tier === "elder") {
-          stripKey = tier === "elder" ? "stage_elder_anim" : "stage_middle_anim";
-          stripFrame = 0;
-          stripFlip = false;
-        } else {
-          stripKey = "player_slash_down";
-          stripFrame = this.attackPhase === "WINDUP" ? 0 : (this.attackPhase === "ACTIVE" ? 2 : 3);
-          stripFlip = false;
-        }
-      } else {
-        stripKey = `player_${this.attackType}_side`;
-        if (this.attackType === "slam") {
-          stripFrame = this.attackPhase === "WINDUP" ? 1 : (this.attackPhase === "ACTIVE" ? 2 : 3);
-        } else {
-          stripFrame = this.attackPhase === "WINDUP" ? 0 : (this.attackPhase === "ACTIVE" ? 2 : (this.attackPhase === "RECOVERY" ? 1 : 3));
-        }
-        stripFlip = (this.attackDir === "LEFT");
-      }
-    } else if (this.state === "DASHING") {
-      if (this.facingDir === "UP") {
-        stripKey = tier === "elder" ? "stage_elder_anim" : (tier === "middle" ? "stage_middle_anim" : "player_walk_up");
-        stripFrame = 1;
-        stripFlip = false;
-      } else {
-        stripKey = "player_dash_side";
-        stripFrame = Math.min(3, Math.floor((1 - this.dashTimer / 240) * 4));
-        stripFlip = (this.facingDir === "LEFT") || (this.facingDir === "DOWN" && this.lastSideDir === "LEFT");
-      }
-    } else if (this.state === "WALK" || this.state === "RUN") {
-      const stepFrame = Math.floor(this.walkCycle) % 4;
-      if (tier === "middle" || tier === "elder") {
-        stripKey = tier === "elder" ? "stage_elder_anim" : "stage_middle_anim";
-        if (this.facingDir === "UP") {
-          stripFrame = 1;
-          stripFlip = (stepFrame % 2 === 1);
-        } else if (this.facingDir === "DOWN") {
-          stripFrame = 0;
-          stripFlip = (stepFrame % 2 === 1);
-        } else {
-          stripFrame = 2;
-          stripFlip = (this.facingDir === "LEFT");
-          breathH = (stepFrame % 2 === 0) ? 1 : -1;
-        }
-      } else {
-        if (this.facingDir === "UP") {
-          stripKey = "player_walk_up";
-          stripFlip = false;
-        } else if (this.facingDir === "DOWN") {
-          stripKey = "player_walk_down";
-          stripFlip = false;
-        } else {
-          stripKey = this.state === "RUN" ? "player_run_side" : "player_walk_side";
-          stripFlip = (this.facingDir === "LEFT");
-        }
-        stripFrame = stepFrame;
-      }
-    } else {
-      if (tier === "middle" || tier === "elder") {
-        stripKey = tier === "elder" ? "stage_elder_anim" : "stage_middle_anim";
-        stripFrame = this.facingDir === "UP" ? 1 : (this.facingDir === "DOWN" ? 0 : 2);
-        stripFlip = (this.facingDir === "LEFT");
-      } else {
-        if (this.facingDir === "DOWN") { stripKey = "player_walk_down"; stripFlip = false; }
-        else if (this.facingDir === "UP") { stripKey = "player_walk_up"; stripFlip = false; }
-        else { stripKey = "player_walk_side"; stripFlip = (this.facingDir === "LEFT"); }
-        stripFrame = 0;
-      }
-    }
-
-    const stripImg = stripKey ? window.Assets.get(stripKey) : null;
-    if (stripImg) {
+    // 6. Vẽ Nhân Vật 96×96 Bán-Chibi 8 Khung Hình Chi Tiết Cao
+    if (charSheet && cv && pose) {
       ctx.save();
       if (this.invulnTimer > 0 && this.hurtFlashTimer <= 0 && Math.floor(this.invulnTimer / 65) % 2 === 0) {
         ctx.globalAlpha = 0.62;
       }
       ctx.translate(windupPullX, windupPullY + bobY);
-      if (stripFlip) ctx.scale(-1, 1);
+      if (pose.flip) ctx.scale(-1, 1);
 
-      const drawH = sz + breathH;
-      const drawY = -drawH + 6;
+      const drawY = -sz + 11;
       const flashAlpha = this.hurtFlashTimer > 0 ? 0.85 : 0;
+      ctx.imageSmoothingEnabled = false;
       window.SpriteFX.drawTinted(
-        ctx, stripImg,
-        stripFrame * 96, 0, 96, 96,
-        -sz / 2, drawY, sz, drawH,
+        ctx, charSheet,
+        pose.frame * cv.CELL, pose.row * cv.CELL, cv.CELL, cv.CELL,
+        -sz / 2, drawY, sz, sz,
         "#ffffff", flashAlpha
       );
       ctx.restore();
-    } else if (chibiImg) {
-      ctx.save();
-      const f = this.facingDir === "DOWN" ? 0 : (this.facingDir === "UP" ? 3 : 2);
-      if (this.facingDir === "LEFT") ctx.scale(-1, 1);
-      ctx.drawImage(chibiImg, f * 48, 0, 48, 48, -40, -76 + bobY, 80, 80);
-      ctx.restore();
     }
 
-    // 6. Vẽ Bản Mệnh Kiếm xoay theo tay + Vệt Kiếm Khí 4 hướng (tăng kích cỡ & viền kim quang ở Nhịp 3 Tam Thức!)
+    // 7. Vẽ Bản Mệnh Kiếm xoay theo tay + Vệt Kiếm Khí (Đâm [K] hỗ trợ xoay 8 hướng / góc con trỏ mượt mà!)
     if (this.state === "ATTACKING") {
       const cfg = window.GAME_CONFIG.attacks[this.attackType];
       const elemColor = res ? res.color : (mainBiome ? mainBiome.accentColor : cfg.color);
-      const isFinisher = (this.currentSwingCombo === 3);
-      const scale3 = isFinisher ? 1.22 : 1.0;
+      const subColor = res?.color2 || "#ffd647";
+      const comboStep = this.currentSwingCombo || 1;
 
       let ang = 0;
-      if (this.attackDir === "LEFT") ang = Math.PI;
+      if (this.attackType === "thrust" && typeof this.attackAngle === "number" && Number.isFinite(this.attackAngle)) {
+        ang = this.attackAngle;
+      } else if (this.attackDir === "LEFT") ang = Math.PI;
       else if (this.attackDir === "DOWN") ang = Math.PI / 2;
       else if (this.attackDir === "UP") ang = -Math.PI / 2;
 
       ctx.save();
-      ctx.translate(0, -22);
+      ctx.translate(0, -26);
       ctx.rotate(ang);
 
       if (this.attackPhase === "WINDUP") {
-        this.drawBladeAt(ctx, -8, -14, -1.2, 34, 0, elemColor);
-      } else if (this.attackPhase === "ACTIVE") {
-        if (this.attackType === "slash") {
-          ctx.strokeStyle = "#14100d";
-          ctx.lineWidth = isFinisher ? 13 : 10;
-          ctx.beginPath(); ctx.arc(20, 0, 52 * scale3, -1.02, 1.02); ctx.stroke();
-          ctx.strokeStyle = elemColor;
-          ctx.lineWidth = isFinisher ? 7 : 5;
-          ctx.beginPath(); ctx.arc(20, 0, 52 * scale3, -0.96, 0.96); ctx.stroke();
-          if (isFinisher || res) {
-            ctx.strokeStyle = res?.color2 || "#ffd647";
-            ctx.lineWidth = 2.5;
-            ctx.beginPath(); ctx.arc(20, 0, 56 * scale3, -0.90, 0.90); ctx.stroke();
-          }
-          this.drawBladeAt(ctx, 42 * scale3, 20, 0.62, Math.round(42 * scale3), 0, elemColor);
-        } else if (this.attackType === "thrust") {
-          const reach = Math.round(104 * scale3);
-          ctx.fillStyle = "#14100d";
-          ctx.fillRect(8, -8, reach, 16);
-          ctx.fillStyle = elemColor;
-          ctx.fillRect(10, -5, reach - 4, 10);
-          ctx.fillStyle = isFinisher ? "#ffd647" : "#ffffff";
-          ctx.fillRect(16, -2, reach - 14, 4);
-          this.drawBladeAt(ctx, Math.round(58 * scale3), 0, 0, Math.round(44 * scale3), 0, elemColor);
-        } else {
-          const box = Math.round(76 * scale3);
-          ctx.fillStyle = "#14100d";
-          ctx.fillRect(6, -box / 2, box, box);
-          ctx.fillStyle = elemColor;
-          ctx.fillRect(10, -box / 2 + 4, box - 8, box - 8);
-          ctx.strokeStyle = isFinisher ? "#ffd647" : "#fff3d1";
-          ctx.lineWidth = isFinisher ? 3 : 2;
-          ctx.strokeRect(14, -box / 2 + 10, box - 16, box - 20);
-          this.drawBladeAt(ctx, 38 * scale3, 4, 0.15, Math.round(46 * scale3), 0, elemColor);
-        }
+        const wRot = comboStep === 2 ? 1.15 : -1.2;
+        const wy = comboStep === 2 ? 12 : -14;
+        this.drawBladeAt(ctx, -8, wy, wRot, 34, 0, elemColor);
+      } else if (this.attackPhase === "ACTIVE" && cv) {
+        cv.drawWeaponSwingVFX(
+          ctx,
+          this.attackType,
+          elemColor,
+          subColor,
+          comboStep,
+          this.realmIndex,
+          (bx, by, bRot, bSz) => this.drawBladeAt(ctx, bx, by, bRot, bSz, 0, elemColor)
+        );
       } else {
-        this.drawBladeAt(ctx, 22, 14, 0.78, 34, 0, null);
+        const rRot = comboStep === 2 ? -0.78 : 0.78;
+        const ry = comboStep === 2 ? -14 : 14;
+        this.drawBladeAt(ctx, 22, ry, rRot, 34, 0, null);
       }
       ctx.restore();
     }
