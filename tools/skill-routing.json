@@ -17,17 +17,48 @@
   "otherEngineNames": ["bevy-ecs", "defold-core", "ebitengine-game", "love2d-core", "pygame-core", "pixijs-rendering", "gamedev-godot-engineer", "gamedev-unity-engineer", "gamedev-react-native-engineer", "gamedev-android-engineer", "gamedev-ios-engineer", "gamedev-metal-graphics-engineer"],
   "supportNames": ["find-skills", "skill-creator", "skill-installer", "openai-docs", "create-statusline", "review-agent"],
   "conditionalNames": ["card-game", "puzzle", "platformer", "fps-shooter", "tower-defense", "visual-novel", "shader-programming", "gamedev-ai-asset-pipeline", "imagegen", "gamedev-analytics-engineer", "gamedev-anti-cheat-security", "gamedev-backend-engineer", "gamedev-infrastructure-engineer", "gamedev-live-serving", "gamedev-llm-features-engineer", "gamedev-netcode-engineer", "gamedev-platform-server-architect", "gamedev-financial-growth-strategist", "gamedev-growth-designer", "gamedev-liveops-designer", "gamedev-monetization-designer", "gamedev-pvp-designer", "gamedev-agentic-production", "gamedev-delivery-release", "itch-publish", "steam-publish"],
+  "taskGroups": [
+    {"id": "gameplay-combat", "label": "Gameplay và chiến đấu", "rules": [
+      {"pattern": "\\b(gameplay|combat|chien dau|don danh|sat thuong|damage|dps|boss)\\b|src/player\\.js", "skills": ["rpg"], "reason": "Luật gameplay, chiến đấu và chỉ số RPG"},
+      {"pattern": "\\b(combat|chien dau|sat thuong|damage|dps|boss|hitbox|hurtbox|ttk)\\b", "skills": ["gamedev-combat-designer"], "reason": "Công thức, thời điểm đòn đánh và thiết kế đối thủ"}
+    ]},
+    {"id": "cultivation-breakthrough", "label": "Tu luyện và đột phá", "rules": [
+      {"pattern": "\\b(tu luyen|dot pha|do kiep|tu vi|canh gioi|kinh mach|hoa than|tho nguyen|ngo dao|cultivation|breakthrough|meridian)\\b|src/meridian\\.js", "skills": ["rpg", "gamedev-meta-progression-designer"], "reason": "Đường cong tu vi, mở cảnh giới và tiến trình dài hạn"},
+      {"pattern": "\\b(luan hoi|chuyen the|reincarnation|meta progression)\\b", "skills": ["gamedev-meta-progression-designer"], "reason": "Tiến trình được kế thừa giữa các kiếp"},
+      {"pattern": "\\b(offline|idle|catch.up|ngoai tuyen|tich luy theo thoi gian)\\b", "skills": ["gamedev-simulation-designer"], "reason": "Tích lũy tu vi theo thời gian và tính đúng mô phỏng"}
+    ]},
+    {"id": "pixel-art-2d", "label": "Pixel Art và đồ họa 2D", "rules": [
+      {"pattern": "\\b(pixel(?:[ -]?art)?|sprite|spritesheet|sprite sheet|tileset|palette|do hoa|asset|tai san)\\b|src/assets\\.js", "skills": ["create-game-assets"], "reason": "Tài sản pixel art và sprite sheet theo phong cách sẵn có"}
+    ]},
+    {"id": "animation-effects", "label": "Animation và hiệu ứng kỹ năng", "rules": [
+      {"pattern": "\\b(animation|hoat anh|chuyen dong|hieu ung|ky xao|skill effects?|vfx|particles?|hit.stop|rung man hinh)\\b|src/char_visuals\\.js", "skills": ["gamedev-game-feel-designer"], "reason": "Nhịp animation, particle và phản hồi kỹ năng trên Canvas"}
+    ]},
+    {"id": "maps-monsters", "label": "Thiết kế bản đồ và quái vật", "rules": [
+      {"pattern": "\\b(level|map|ban do|man choi|dia hinh|encounter)\\b|src/world\\.js", "skills": ["level-design"], "reason": "Không gian, bố trí bản đồ và nhịp màn chơi"},
+      {"pattern": "\\b(ai|npc|pathfinding|hanh vi|enemy|enemies|monster|monsters|ke dich|yeu thu|quai|quai vat)\\b|src/enemy\\.js", "skills": ["game-ai"], "reason": "Hành vi NPC/quái và cảm nhận môi trường"}
+    ]},
+    {"id": "equipment-balance", "label": "Trang bị và cân bằng chỉ số", "rules": [
+      {"pattern": "\\b(can bang|balance|balancing|trang bi|equipment|gear|affix|chi so|stats|bao giap|cuong hoa|tay luyen|luyen khi|luyen dan)\\b|src/(equipment|forge)\\.js", "skills": ["rpg"], "reason": "Trang bị, modifier, phẩm chất và cân bằng chỉ số"},
+      {"pattern": "\\b(can bang (sat thuong|chien dau)|damage formula|cong thuc sat thuong|ttk|ehp)\\b", "skills": ["gamedev-combat-designer"], "reason": "Đối chiếu DPS, EHP và thời gian hạ mục tiêu"}
+    ]},
+    {"id": "ui-mobile", "label": "UI/UX và điều khiển Mobile", "rules": [
+      {"pattern": "\\b(ui|ux|hud|menu|modal|giao dien|bo cuc|mobile)\\b|style\\.css|index\\.html", "skills": ["game-ui-ux"], "reason": "Bố cục, HUD và tương tác trên trình duyệt"},
+      {"pattern": "\\b(input|touch|multi-touch|dieu khien|cam ung|phim|keyboard|gamepad|joystick)\\b|src/touch\\.js", "skills": ["input-systems"], "reason": "Bàn phím, chuột và cảm ứng đa điểm"}
+    ]},
+    {"id": "fps-performance", "label": "Tối ưu FPS và hiệu năng", "rules": [
+      {"pattern": "\\b(fps|performance|stutter|memory|toi uu|hieu nang|giat|lag|optimize|profiling|frame rate)\\b", "skills": ["game-optimize"], "reason": "Đo baseline và xác định nút thắt trước khi tối ưu"},
+      {"pattern": "\\b(overdraw|draw calls|batching|texture atlas|ngan sach vfx)\\b", "skills": ["gamedev-technical-artist"], "reason": "Ngân sách hình ảnh và chi phí vẽ; chỉ áp dụng phần Canvas 2D"}
+    ]},
+    {"id": "testing-debugging", "label": "Kiểm thử và sửa lỗi", "rules": [
+      {"pattern": "\\b(test|testing|kiem thu|regression|hoi quy|playwright)\\b", "skills": ["game-test"], "reason": "Chọn và chạy kiểm thử đúng phạm vi"},
+      {"pattern": "\\b(bug|crash|debug|loi|hong|mat save|fix|sua|review|audit|ra soat)\\b", "skills": [], "reason": "Workflow chính chọn game-debug hoặc game-review; thêm kiểm thử hồi quy khi sửa lỗi"}
+    ]}
+  ],
   "rules": [
     {"pattern": "\\b(save|saving|checkpoint|reload|localstorage|luu|luan hoi|co mo|reincarnation|tomb)\\b|src/save\\.js", "skills": ["save-systems"], "reason": "Lưu/khôi phục dữ liệu và tương thích save"},
-    {"pattern": "\\b(combat|chien dau|sat thuong|damage|dps|boss|can bang|balance|trang bi|equipment|tu vi|kinh mach)\\b|src/(player|equipment|meridian)\\.js", "skills": ["rpg"], "reason": "Luật chiến đấu, chỉ số và tiến trình RPG"},
-    {"pattern": "\\b(ai|npc|pathfinding|hanh vi|enemy|ke dich|yeu thu)\\b|src/enemy\\.js", "skills": ["game-ai"], "reason": "Hành vi NPC/quái và cảm nhận môi trường"},
-    {"pattern": "\\b(input|touch|multi-touch|dieu khien|cam ung|phim|keyboard|gamepad)\\b|src/touch\\.js", "skills": ["input-systems"], "reason": "Bàn phím, chuột và cảm ứng"},
-    {"pattern": "\\b(pixel|sprite|spritesheet|sprite sheet|tileset|palette|do hoa|asset|tai san)\\b|src/assets\\.js", "skills": ["create-game-assets"], "reason": "Tài sản pixel art và sprite sheet"},
-    {"pattern": "\\b(animation|hoat anh|chuyen dong|hit.stop|rung man hinh)\\b|src/char_visuals\\.js", "skills": ["gamedev-game-feel-designer"], "reason": "Nhịp animation và phản hồi chuyển động"},
-    {"pattern": "\\b(ui|ux|hud|menu|modal|giao dien|bo cuc|mobile)\\b|style\\.css|index\\.html", "skills": ["game-ui-ux"], "reason": "Bố cục, HUD và tương tác trên trình duyệt"},
     {"pattern": "\\b(audio|sound|sfx|bgm|music|am thanh|am nhac|webaudio)\\b|src/audio\\.js", "skills": ["audio-design"], "reason": "Âm thanh, nhạc và phối âm WebAudio"},
-    {"pattern": "\\b(level|map|ban do|man choi|dia hinh|encounter)\\b|src/world\\.js", "skills": ["level-design"], "reason": "Không gian, bố trí bản đồ và nhịp màn chơi"},
     {"pattern": "\\b(procedural|dungeon|seed|ngau nhien|sinh ban do)\\b", "skills": ["procedural-gen"], "reason": "Sinh nội dung có seed"},
+    {"pattern": "\\b(behavior tree|utility ai|blackboard)\\b", "skills": ["ai-behavior-trees-utility-ai"], "reason": "Triển khai cây hành vi hoặc utility AI khi được yêu cầu"},
     {"pattern": "\\b(architecture|kien truc|game loop|vong lap|timestep|module|refactor)\\b", "skills": ["gamedev-engine-architect"], "reason": "Kiến trúc vòng lặp và module JavaScript"},
     {"pattern": "\\b(ci|github actions|pipeline|release|phat hanh)\\b", "skills": ["gamedev-delivery-release"], "reason": "CI/release; quyền push vẫn theo AGENTS.md"}
   ]

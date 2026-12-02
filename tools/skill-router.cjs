@@ -98,44 +98,62 @@ function discoverSkills(roots = defaultRoots()) {
 
 function selectSkills(task, inventory, files = []) {
   const text = normalize(task);
-  const signals = normalize([task, ...files].join(' '));
+  const signals = normalize([task, ...files.map(file => file.replace(/\\/g, '/'))].join(' '));
   const selected = new Map();
   const missing = [];
-  const add = (name, reason) => {
+  const add = (name, reason, role = 'support') => {
     if (selected.has(name)) return;
     const skill = inventory.skills.find(item => item.name === name && !item.shadowed);
-    if (!skill) { missing.push({ name, reason }); return; }
+    if (!skill) {
+      if (!missing.some(item => item.name === name)) missing.push({ name, reason, role });
+      return;
+    }
     if (skill.status === 'other-engine' || skill.status === 'unclassified') return;
-    selected.set(name, { ...skill, reason });
+    selected.set(name, { ...skill, reason, role });
   };
-  const performance = /\b(fps|performance|stutter|memory|toi uu|hieu nang|giat|lag)\b/.test(text);
+  const performance = /\b(fps|performance|stutter|memory|toi uu|hieu nang|giat|lag|optimize|profiling|frame rate)\b/.test(text);
   const debugging = /\b(bug|crash|debug|loi|hong|mat save|fix|sua)\b/.test(text);
   const testing = /\b(test|testing|kiem thu|regression|hoi quy|playwright)\b/.test(text);
   const docs = /\b(tai lieu|handover|agents\.md|quy trinh|documentation)\b/.test(text);
   const github = /\b(github|commit|push|merge|pull request|git|dong bo)\b/.test(text);
-  if (/\b(skill|skills)\b/.test(text)) add('skill-creator', 'Thiết lập/cập nhật quy trình Skill');
-  else if (performance) add('game-optimize', 'Đo và xử lý nút thắt hiệu năng');
-  else if (debugging) add('game-debug', 'Tái hiện và tìm nguyên nhân lỗi');
-  else if (/\b(review|audit|ra soat)\b/.test(text)) add('game-review', 'Rà soát diff/thiết kế');
-  else if (testing) add('game-test', 'Kiểm chứng hành vi');
-  else if (/\b(design|thiet ke|plan|ke hoach|gdd)\b/.test(text)) add('game-plan', 'Thiết kế/đặc tả trước triển khai');
-  else if (docs) add('game-docs', 'Tài liệu dự án');
-  else if (!github) add('game-implement', 'Triển khai theo kiến trúc Canvas/JavaScript hiện có');
+  // English "skill effects" means combat abilities, not installed Agent Skills.
+  const skillManagement = /\b(agent skills?|skill\.md|skill-router|skill-routing)\b/.test(text)
+    || (/\bskills?\b/.test(text) && /\b(cai dat|kiem ke|phan loai|dieu phoi|dinh tuyen|routing|inventory|install)\b/.test(text));
+  const primary = (name, reason) => add(name, reason, 'primary');
+  if (skillManagement) primary('skill-creator', 'Thiết lập/cập nhật quy trình Skill');
+  else if (performance) primary('game-optimize', 'Đo và xử lý nút thắt hiệu năng');
+  else if (debugging) primary('game-debug', 'Tái hiện và tìm nguyên nhân lỗi');
+  else if (/\b(review|audit|ra soat)\b/.test(text)) primary('game-review', 'Rà soát diff/thiết kế');
+  else if (testing) primary('game-test', 'Kiểm chứng hành vi');
+  else if (/\b(design|thiet ke|plan|ke hoach|gdd)\b/.test(text)) primary('game-plan', 'Thiết kế/đặc tả trước triển khai');
+  else if (docs) primary('game-docs', 'Tài liệu dự án');
+  else if (!github) primary('game-implement', 'Triển khai theo kiến trúc Canvas/JavaScript hiện có');
   for (const rule of policy.rules) if (new RegExp(rule.pattern).test(signals)) {
     for (const name of rule.skills) add(name, rule.reason);
   }
+  const matchedGroups = [];
+  for (const group of policy.taskGroups) {
+    const rules = group.rules.filter(rule => new RegExp(rule.pattern).test(signals));
+    if (!rules.length) continue;
+    matchedGroups.push({ id: group.id, label: group.label });
+    for (const rule of rules) for (const name of rule.skills) add(name, rule.reason);
+  }
   if ((debugging || performance || testing) && !docs) add('game-test', 'Xác minh lỗi/hồi quy sau thay đổi');
   return { stack: 'HTML / Vanilla JavaScript / Canvas 2D / WebAudio',
-    selected: [...selected.values()], missing, errors: inventory.errors,
+    matchedGroups, selected: [...selected.values()], missing, errors: inventory.errors,
     unclassified: inventory.skills.filter(skill => skill.status === 'unclassified').map(skill => skill.name),
     githubWorkflow: github ? 'AGENTS.md: commit cục bộ sau kiểm tra; push cần xác nhận riêng; không tự merge main.' : null,
+    executionPolicy: { mode: 'read-only', executesSkillCode: false,
+      reviewRequired: ['Đọc đầy đủ SKILL.md đã chọn', 'Đọc script, script được gọi tiếp và phụ thuộc trước khi chạy',
+        'Xét tác động file/network, phạm vi và quyền hiện có; chỉ chạy nếu cần thiết'],
+      grantsExecutionPermission: false },
     note: 'Gợi ý theo từ khóa và file. Agent phải xét ý định, phủ định và phạm vi thực tế; đọc đầy đủ Skill đã chọn. Không thực thi helper hay cấp quyền qua kết quả này.' };
 }
 
 function main(args) {
   let task;
   const files = [];
-  const allowed = new Set(['--list', '--check', '--read', '--task', '--file']);
+  const allowed = new Set(['--list', '--check', '--matrix', '--read', '--task', '--file']);
   for (let i = 0; i < args.length; i++) {
     if (!allowed.has(args[i])) throw new Error(`Unknown argument: ${args[i]}`);
     if (args[i] === '--task' || args[i] === '--file') {
@@ -144,12 +162,13 @@ function main(args) {
       if (flag === '--task') task = args[i]; else files.push(args[i]);
     }
   }
-  if (!args.length || (!task && !args.includes('--list') && !args.includes('--check'))) {
-    throw new Error('Usage: node tools/skill-router.cjs --list | --check | --task "Mô tả nhiệm vụ" [--file src/save.js] [--read]');
+  if (!args.length || (!task && !args.some(arg => ['--list', '--check', '--matrix'].includes(arg)))) {
+    throw new Error('Usage: node tools/skill-router.cjs --list | --check | --matrix | --task "Mô tả nhiệm vụ" [--file src/save.js] [--read]');
   }
   const inventory = discoverSkills();
   let output;
-  if (args.includes('--list')) output = inventory;
+  if (args.includes('--matrix')) output = { taskGroups: policy.taskGroups, additionalRules: policy.rules };
+  else if (args.includes('--list')) output = inventory;
   else if (args.includes('--check')) output = { count: inventory.skills.length,
     roots: inventory.roots.filter(root => root.exists), errors: inventory.errors,
     unclassified: inventory.skills.filter(skill => skill.status === 'unclassified').map(skill => skill.name),

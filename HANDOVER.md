@@ -1,6 +1,6 @@
 # HANDOVER.md — Vạn Kiếp Luyện Đạo (Pixel-Art Tu Tiên ARPG)
 
-> Cập nhật ngày **02/12/2026**: GitHub là kho mã chính thức. Đọc mục **6–7** và `AGENTS.md` để biết trạng thái mới nhất, hệ thống chọn Skill, kết quả kiểm thử và quy trình commit/push. Các mục 1–5 ghi lại bàn giao Antigravity trước đó.
+> Cập nhật ngày **03/12/2026**: GitHub là kho mã chính thức. Đọc mục **6–8** và `AGENTS.md` để biết trạng thái mới nhất, hệ thống chọn Skill, kết quả kiểm thử và quy trình commit/push. Các mục 1–5 ghi lại bàn giao Antigravity trước đó.
 
 ## 1. Tổng Quan Dự Án
 - **Tên dự án:** Vạn Kiếp Luyện Đạo (`van_kiep_luyen_dao_8bit_v4_animated`)
@@ -125,3 +125,29 @@ Chi tiết đối chiếu và cách tái lập: `docs/05-TIEP-NHAN-2026-12-01.md
 - Đã kiểm tra CLI `--read` trả nội dung nguyên vẹn cho ba Skill của lỗi save/reload và danh mục liệt kê đủ 141 đường dẫn Skill trong 12 nhóm, UTF-8 đúng.
 - Tiếp theo khi thay thư viện: cập nhật danh mục/rule và kiểm tra `--check`; xác minh thuật toán hash nếu cần dùng lock làm cổng tin cậy. Các backlog gameplay trong mục 6 giữ nguyên.
 - Theo quy trình hiện hành, có thể tạo commit cục bộ sau khi kiểm tra đạt; chỉ push nhánh làm việc sau khi chủ dự án xác nhận riêng. Không force push hoặc tự merge `main`.
+
+## 8. Hoàn Thiện Điều Phối Chín Nhóm Skill — 03/12/2026
+
+### Phạm vi và kết quả
+
+- Đã đọc toàn bộ bàn giao, fetch `origin`, đối chiếu `origin/main` tại `418a2c27ea393e1bbe9cf8c29853f24b636cfe67` và tạo nhánh riêng `chore/skill-dispatch-20261203` từ đó. Nhánh cũ chỉ thiếu merge commit, không có khác biệt tree; không ghi đè thay đổi cục bộ. `.agents/` và `skills-lock.json` có sẵn, vẫn chưa được theo dõi và không thuộc commit này.
+- Đọc metadata của toàn bộ **134 Skill project** cùng **7 Skill cấp người dùng**. Danh mục `docs/06-AGENT-SKILLS.md` nay có mô tả chức năng nguyên văn từ metadata, vị trí và phân loại cho đủ **141 tên Skill**. Phân loại vẫn là **53** dùng khi phù hợp, **26** có điều kiện, **56** engine/nền tảng khác không tự chọn, **6** hỗ trợ; không lỗi metadata, không tên trùng bị che, không Skill chưa phân loại.
+- Mở rộng bộ điều phối sẵn có, không tạo lại project: `taskGroups` trong `tools/skill-routing.json` định nghĩa đúng chín nhóm yêu cầu: gameplay/chiến đấu; tu luyện/đột phá; pixel art/đồ họa 2D; animation/hiệu ứng kỹ năng; bản đồ/quái vật; trang bị/cân bằng chỉ số; UI/UX/mobile; FPS/hiệu năng; kiểm thử/sửa lỗi. Các route lưu dữ liệu, WebAudio, procedural, BT/utility, kiến trúc và CI vẫn ghép thêm khi liên quan.
+- `tools/skill-router.cjs` có `--matrix`, báo nhóm khớp và vai trò `primary`/`support`, hỗ trợ đường dẫn Windows, gộp cảnh báo Skill thiếu, phân biệt “skill effects” của game với “Agent Skills”. Tu luyện ghép RPG và tiến trình dài hạn; offline mới thêm mô phỏng. Không ép ghép thiết kế bản đồ vào nhiệm vụ chỉ sửa hành vi quái hoặc ngược lại.
+- `AGENTS.md` yêu cầu phiên sau tự route trước mỗi nhiệm vụ mới, kiểm tra gợi ý theo ý định, đọc đầy đủ Skill đã chọn và route lại khi đổi chuyên môn. Tự động hóa này dựa vào quy trình agent, không phải hook/daemon. Bảo toàn HTML5/Vanilla JavaScript/Canvas 2D/WebAudio; không sửa source, asset, giao diện runtime hoặc save của game.
+- Ranh giới chỉ đọc được ghi trong kết quả `executionPolicy` và quy trình: đọc trọn nội dung Skill, mã helper, chuỗi script/phụ thuộc, tác động file/network và quyền được giao trước khi thực thi. Không đọc được hoặc chưa rõ tác động thì không chạy helper đó. Không chạy helper/initializer/validator bên thứ ba trong đợt này, không tự cài Skill. Metadata/hash không chứng nhận nguồn hay an toàn toàn thư viện.
+
+### Kiểm chứng thực tế
+
+- `node tools/skill-router.cjs --check`: **141**, không lỗi/chưa phân loại/trùng tên bị che. CLI `--list` và `--matrix` được parse/đối chiếu đủ metadata, chín nhóm và các Skill đích đều có cài đặt.
+- `--read` của lỗi save/reload được đối chiếu nội dung trả về với bytes UTF-8 đọc từ ba file Skill; cả `game-debug`, `save-systems`, `game-test` đều nguyên vẹn. Kiểm tra danh mục có đủ **141 tên kèm mô tả**, không ký tự thay thế UTF-8.
+- `npm.cmd run check`: **PASS**, 17 module liên kết hợp lệ, đủ 68 PNG tham chiếu trong tổng 79 PNG, 7 bản đồ.
+- `npm.cmd test`: **39/39 PASS**, gồm 16 ca game/save và 23 ca router. Router có ca cho cả chín nhóm, tổ hợp chuyên môn, Việt có/không dấu, file context/Windows, Skill thiếu, workflow và ranh giới không chạy helper.
+- `npm.cmd run test:browser`: **16/16 PASS**, Chrome desktop **1280×720** và mobile giả lập **844×390**; không thay thế kiểm tra điện thoại thật. Báo cáo chỉ ở thư mục QA bị bỏ qua bởi Git.
+- `git diff origin/main --exit-code -- src assets index.html style.css`: **PASS**, source và asset game không thay đổi. `git diff --check`: **PASS**. Quét secrets working tree: **545 file văn bản, không phát hiện mẫu bí mật**; không tạo archive mới. Chỉ sáu file tooling/tài liệu/kiểm thử thuộc nhiệm vụ được phép stage, kiểm tra index và quét secrets trước commit cục bộ.
+
+### Giới hạn và việc tiếp theo
+
+- Chọn theo từ khóa/file không thay thế xét ý định của agent, nhất là câu phủ định hoặc mô tả gồm nhiều việc bị loại trừ. Máy khác cần có thư viện Skill tương ứng; Skill thiếu sẽ được báo, không tự tải/cài hay thay engine.
+- Khi thêm/cập nhật Skill: chạy `--check`/`--list`, đọc metadata và Skill liên quan, cập nhật phân loại/route và danh mục. Chưa xác minh thuật toán `computedHash` trong lockfile; không dùng nó làm cổng tin cậy.
+- Các backlog gameplay mục 6 giữ nguyên; không triển khai trong giai đoạn thiết lập Skill. Commit cục bộ tra bằng `git log -1 --oneline`; chỉ push nhánh sau xác nhận riêng, không force push hoặc tự merge `main`.
