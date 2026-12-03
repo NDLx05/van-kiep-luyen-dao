@@ -1,6 +1,6 @@
 # HANDOVER.md — Vạn Kiếp Luyện Đạo (Pixel-Art Tu Tiên ARPG)
 
-> Cập nhật ngày **03/12/2026**: GitHub là kho mã chính thức. Đọc mục **6–8** và `AGENTS.md` để biết trạng thái mới nhất, hệ thống chọn Skill, kết quả kiểm thử và quy trình commit/push. Các mục 1–5 ghi lại bàn giao Antigravity trước đó.
+> Cập nhật ngày **03/12/2026**: GitHub là kho mã chính thức. Đọc mục **6–9** và `AGENTS.md` để biết trạng thái mới nhất, hệ thống chọn Skill, kết quả kiểm thử và quy trình commit/push. Các mục 1–5 ghi lại bàn giao Antigravity trước đó.
 
 ## 1. Tổng Quan Dự Án
 - **Tên dự án:** Vạn Kiếp Luyện Đạo (`van_kiep_luyen_dao_8bit_v4_animated`)
@@ -151,3 +151,32 @@ Chi tiết đối chiếu và cách tái lập: `docs/05-TIEP-NHAN-2026-12-01.md
 - Chọn theo từ khóa/file không thay thế xét ý định của agent, nhất là câu phủ định hoặc mô tả gồm nhiều việc bị loại trừ. Máy khác cần có thư viện Skill tương ứng; Skill thiếu sẽ được báo, không tự tải/cài hay thay engine.
 - Khi thêm/cập nhật Skill: chạy `--check`/`--list`, đọc metadata và Skill liên quan, cập nhật phân loại/route và danh mục. Chưa xác minh thuật toán `computedHash` trong lockfile; không dùng nó làm cổng tin cậy.
 - Các backlog gameplay mục 6 giữ nguyên; không triển khai trong giai đoạn thiết lập Skill. Commit cục bộ tra bằng `git log -1 --oneline`; chỉ push nhánh sau xác nhận riêng, không force push hoặc tự merge `main`.
+
+## 9. Tích Hợp Skill Vào Nhánh Phát Triển — 03/12/2026
+
+### Git và bảo toàn tiến độ
+
+- Đã kiểm tra commit nguồn đầy đủ `45599d6552685c31b05e367741a1549514b5ffda`, nhánh `chore/skill-dispatch-20261203`, trạng thái working tree/index và toàn bộ diff với `update-from-antigravity`. Trước tích hợp chỉ có `.agents/` và `skills-lock.json` chưa theo dõi, không có thay đổi tracked của người dùng.
+- Đã fetch và xác minh trực tiếp GitHub: `origin/update-from-antigravity` tại `13e8afb13bba2eda1eb409a1859742e18b143c3f`, `origin/main` tại `418a2c27ea393e1bbe9cf8c29853f24b636cfe67`, không có cập nhật mới so với lần đối chiếu trước. Nhánh đích là tổ tiên của nguồn, diff chỉ gồm sáu file tooling/tài liệu/kiểm thử; không khác source, asset hay dependency game.
+- Đã fast-forward `update-from-antigravity` từ `13e8afb` tới `45599d6`, giữ nguyên commit nguồn và lịch sử tiến độ; không xung đột nội dung, không tạo merge mới vào `main`. `AGENTS.md` nay ghi rõ nhánh phát triển mặc định và các bước kiểm tra trước/sau tích hợp tooling.
+- Khi chuyển nhánh, host báo `unable to unlink old ...: Invalid argument` ở ba file router/policy/test và để lại đúng nội dung từ nhánh nguồn. Đã dừng, đọc trạng thái và đối chiếu cả ba với `45599d6`, xác nhận khớp rồi stage đúng các file này để fast-forward không cần ghi lại chúng. Sau đó index sạch; không reset, clean, stash, xóa file hoặc ghi đè source game.
+
+### Rà soát Skill và helper
+
+- Đã đọc lại Skill áp dụng `skill-creator`, kiểm tra mã của router, policy, kiểm thử và script quét secrets. Router chỉ dùng thư viện chuẩn Node và JSON first-party để đọc nội dung; không import/eval/khởi chạy helper, không thêm dependency hoặc lifecycle hook.
+- Kiểm kê/rà tĩnh theo mẫu **26 helper Python/JavaScript** trong thư viện cài đặt (**15** của project, **11** cấp người dùng); có script tạo/ghi file, gọi tiến trình hoặc tham chiếu mạng nên không coi chúng là lệnh được phép tự chạy. Các nhãn mẫu chỉ dùng phân loại để xem xét, không phải kết luận có mã độc hoặc chứng nhận an toàn.
+- Đã đọc mã ba helper của `skill-creator`: initializer tạo thư mục/Skill rồi gọi generator ghi `agents/openai.yaml`; validator đọc Skill và dùng PyYAML. Không helper nào cần thiết cho lần tích hợp này nên không thực thi hoặc cài phụ thuộc của chúng. Không đưa `.agents/`, lockfile cục bộ hay helper bên thứ ba vào commit.
+- Đã ghi SHA-256 trước tích hợp và đối chiếu sau kiểm thử: **553/553 file thư viện Skill giữ nguyên**. Không khẳng định đã rà đầy đủ mọi helper/dependency; vẫn áp dụng cổng đọc mã, phạm vi và quyền trước bất kỳ lần thực thi sau này. Bằng chứng kiểm kê/hash lưu cục bộ trong `.qa/skill-integration-20261203/`, không commit.
+
+### Kiểm chứng sau tích hợp
+
+- `npm.cmd run check`: **PASS**; 17 module, đủ 68 PNG tham chiếu trong 79 PNG, 7 bản đồ.
+- `npm.cmd test`: **39/39 PASS**, gồm **23** ca Skill Router và **16** ca game/save. Bao phủ cả chín nhóm, kết hợp chuyên môn, đường dẫn Windows, Skill thiếu, ưu tiên bản project và không chạy helper.
+- `node tools/skill-router.cjs --check`: **141 Skill**, không lỗi metadata, không Skill chưa phân loại hoặc trùng tên bị che. Đã kiểm tra CLI `--list`/`--matrix` đủ chín nhóm và các Skill đích tồn tại; `--read` của lỗi save/reload trả nguyên vẹn ba Skill.
+- `npm.cmd run test:browser`: **16/16 PASS**, Chrome desktop **1280×720** và mobile giả lập **844×390**. Đây là kiểm thử trình duyệt, chưa kiểm chứng điện thoại thật.
+- Đối chiếu với HEAD nhánh phát triển trước tích hợp: source/asset, `index.html`, `style.css`, `package.json` và lockfile dependency giữ nguyên. Ref `main` cục bộ và `origin/main` không đổi. `git diff --check`: **PASS**; quét secrets working tree **545 file văn bản, PASS**. Trước commit bổ sung chỉ stage `AGENTS.md`/`HANDOVER.md`, kiểm tra diff index và quét secrets lại.
+
+### Bàn giao và quyền push
+
+- Người dùng đã yêu cầu rõ push **lần tích hợp này** lên `update-from-antigravity` sau khi kiểm thử thành công. Chỉ push nhánh này theo kiểu thông thường; kiểm tra remote lại trước khi push và xác minh commit remote sau push. Không force push, không push hoặc merge vào `main`.
+- Commit nguồn giữ nguyên `45599d6`; commit bổ sung bàn giao tra bằng `git log -1 --oneline` trên `update-from-antigravity`. Các backlog gameplay mục 6 tiếp tục giữ nguyên, chưa triển khai trong nhiệm vụ tích hợp này.
