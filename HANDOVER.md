@@ -145,3 +145,8 @@ Chi tiết đối chiếu và cách tái lập: `docs/05-TIEP-NHAN-2026-12-01.md
 ### Giới hạn & việc tiếp theo
 - Do bộ PNG gốc chỉ có 1 tạo hình Tán Tu nam (3 độ tuổi + Tâm Ma), các nút chọn mặt/tóc/phụ kiện ở Tab Diện Mạo vẫn hoạt động và lưu dữ liệu bình thường để giữ tương thích save, nhưng ngoại hình hiển thị trên Canvas dùng cố định bộ sprite PNG gốc.
 - Lưu ý GitHub Pages hiện trỏ tới nhánh `update-from-antigravity`; sau khi chủ dự án duyệt và xác nhận push/merge, cần đồng bộ nhánh deploy để bản web/điện thoại cập nhật.
+
+### Bổ sung nâng cấp hoạt ảnh & bỏ kiếm bay sau lưng (05/12/2026)
+- `src/player.js`: bỏ phần vẽ Phi Kiếm lơ lửng sau lưng trong `Player.draw()` (vẫn giữ kiếm khi ra đòn và Kiếm Linh Ô 3 Nguyên Anh); bổ sung `updateVisualMotion(dt)` nội suy mũ 60fps (`animScaleX`, `animScaleY`, `animTilt`, `animOffsetX`, `animOffsetY`, `animBobY`) cho nhịp thở đứng yên, nhún bước + nghiêng thân khi đi/chạy, co kéo đà đánh (`WINDUP → ACTIVE → RECOVERY`), lướt né (kèm tàn ảnh theo chu kỳ đều `32ms`), tọa thiền và giật lùi khi trúng đòn.
+- `src/equipment.js`: bỏ kiếm bay sau lưng trong `drawPaperDollCanvas()` và áp dụng chuyển động thở/vung kiếm mượt liên tục cho khung xem trước.
+- Kiểm chứng lại: `npm run check` (**PASS**), `npm test` (**25/25 PASS**), `npm run test:browser` (**16/16 PASS** desktop & mobile); đã kiểm tra ảnh chụp `mobile-village.png` và `desktop-wardrobe.png`.

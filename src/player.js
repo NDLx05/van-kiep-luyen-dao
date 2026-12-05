@@ -114,6 +114,13 @@ window.Player = class Player {
     this.walkCycle = 0;
     this.meditateCycle = 0;
     this.runDustTimer = 0;
+    this.dashAfterimageTimer = 0;
+    this.animScaleX = 1;
+    this.animScaleY = 1;
+    this.animTilt = 0;
+    this.animOffsetX = 0;
+    this.animOffsetY = 0;
+    this.animBobY = 0;
     this.expression = 0;
     this.exprTimer = 0;
     this.isMakingNoise = false;
@@ -975,6 +982,7 @@ window.Player = class Player {
           }
         }
       }
+      this.updateVisualMotion(dt);
       return;
     }
 
@@ -985,17 +993,21 @@ window.Player = class Player {
       this.y += this.dashDirY * spd * dt;
       this.clamp();
       this.dashTimer -= dtMs;
-      if (Math.random() < 0.55) {
-        this.afterimages.push({ x: this.x, y: this.y, dir: this.facingDir, alpha: 0.48, gold: false });
+      this.dashAfterimageTimer -= dt;
+      if (this.dashAfterimageTimer <= 0) {
+        this.dashAfterimageTimer = 0.032;
+        this.afterimages.push({ x: this.x, y: this.y, dir: this.facingDir, alpha: 0.52, gold: false });
       }
       if (this.dashTimer <= 0) {
         this.state = "IDLE";
+        this.dashAfterimageTimer = 0;
         if (this.bufferedAttack) {
           const nxt = this.bufferedAttack;
           this.bufferedAttack = null;
           this.triggerAttack(nxt.stance, nxt.dir, nxt.angle);
         }
       }
+      this.updateVisualMotion(dt);
       return;
     }
 
@@ -1039,6 +1051,88 @@ window.Player = class Player {
       this.walkCycle = 0;
       this.runDustTimer = 0;
     }
+    this.updateVisualMotion(dt);
+  }
+
+  updateVisualMotion(dt) {
+    const safeDt = Math.max(0, Math.min(0.05, dt || 0));
+    let targetSX = 1;
+    let targetSY = 1;
+    let targetTilt = 0;
+    let targetOX = 0;
+    let targetOY = 0;
+    let targetBob = 0;
+    let smoothRate = 16;
+
+    const dirSign = this.facingDir === "LEFT" ? -1 : (this.facingDir === "RIGHT" ? 1 : 0);
+
+    if (this.state === "ATTACKING") {
+      const { dx, dy } = this.getAttackVector();
+      const isFinisher = (this.currentSwingCombo === 3);
+      if (this.attackPhase === "WINDUP") {
+        targetOX = -dx * 4.5;
+        targetOY = -dy * 4.0;
+        targetSX = 1.07;
+        targetSY = 0.93;
+        targetTilt = -dx * 0.08;
+        smoothRate = 24;
+      } else if (this.attackPhase === "ACTIVE") {
+        const punch = isFinisher || this.attackType === "slam" ? 1.3 : 1.0;
+        targetOX = dx * 5.5 * punch;
+        targetOY = dy * 5.0 * punch;
+        targetSX = this.attackType === "slam" ? 0.92 : 1.08 * (isFinisher ? 1.04 : 1.0);
+        targetSY = this.attackType === "slam" ? 1.11 : 0.94;
+        targetTilt = dx * 0.11 * punch;
+        smoothRate = 32;
+      } else {
+        targetOX = dx * 1.5;
+        targetOY = dy * 1.2;
+        smoothRate = 14;
+      }
+    } else if (this.state === "DASHING") {
+      targetSX = 1.14;
+      targetSY = 0.88;
+      targetTilt = (this.dashDirX || dirSign) * 0.14;
+      targetBob = -2.2;
+      smoothRate = 28;
+    } else if (this.state === "WALK" || this.state === "RUN") {
+      const isRun = this.state === "RUN";
+      const stride = Math.sin(this.walkCycle * Math.PI * 0.5);
+      const lift = Math.abs(stride);
+      targetBob = -lift * (isRun ? 4.2 : 2.6);
+      // Nhún nhẹ khi chân chạm đất, vươn nhẹ khi nhấc bước
+      targetSY = 1 + (lift - 0.5) * (isRun ? 0.08 : 0.05);
+      targetSX = 1 - (lift - 0.5) * (isRun ? 0.06 : 0.035);
+      targetTilt = dirSign * (isRun ? 0.065 : 0.03) + stride * (isRun ? 0.025 : 0.014);
+      smoothRate = 22;
+    } else if (this.state === "MEDITATING") {
+      const floatWave = Math.sin(this.meditateCycle * 0.65);
+      targetBob = -3.0 + floatWave * 2.8;
+      targetSY = 1 + floatWave * 0.022;
+      targetSX = 1 - floatWave * 0.015;
+      smoothRate = 10;
+    } else {
+      const breath = Math.sin(this.idleCycle * 0.95);
+      targetSY = 1 + breath * 0.024;
+      targetSX = 1 - breath * 0.015;
+      smoothRate = 12;
+    }
+
+    if (this.hurtAnimTimer > 0 && this.state !== "ATTACKING" && this.state !== "DASHING") {
+      const recoil = Math.min(1, this.hurtAnimTimer / 270);
+      targetSX += 0.10 * recoil;
+      targetSY -= 0.10 * recoil;
+      targetTilt += -dirSign * 0.12 * recoil;
+      smoothRate = 26;
+    }
+
+    const alpha = 1 - Math.exp(-smoothRate * safeDt);
+    this.animScaleX += (targetSX - this.animScaleX) * alpha;
+    this.animScaleY += (targetSY - this.animScaleY) * alpha;
+    this.animTilt += (targetTilt - this.animTilt) * alpha;
+    this.animOffsetX += (targetOX - this.animOffsetX) * alpha;
+    this.animOffsetY += (targetOY - this.animOffsetY) * alpha;
+    this.animBobY += (targetBob - this.animBobY) * alpha;
   }
 
   clamp() {
@@ -1272,38 +1366,15 @@ window.Player = class Player {
       cv.drawBackAura(ctx, this.realmIndex, this.idleCycle, auraColor, false, effApp);
     }
 
-    // 4. Phi Kiếm Hộ Thể lơ lửng sau lưng khi không vung kiếm
-    if (this.state !== "ATTACKING") {
-      const hoverY = -48 + Math.sin(this.idleCycle * 1.4) * 3.5 - (isMeditatingNow && this.realmIndex >= 2 ? 8 : 0);
-      const sideOffset = this.facingDir === "LEFT" ? 19 : (this.facingDir === "RIGHT" ? -19 : -17);
-      this.drawBladeAt(ctx, sideOffset, hoverY, -Math.PI * 0.62, 34, 0, auraColor);
-    }
-
-    // 5. Kiếm Linh Thức Tỉnh (Ô 3 Nguyên Anh)
+    // 4. Kiếm Linh Thức Tỉnh (Ô 3 Nguyên Anh)
     if (this.hasAwakenedSpiritSword()) {
       const ox = Math.cos(this.spiritOrbitAngle) * 40;
       const oy = -38 + Math.sin(this.spiritOrbitAngle) * 16;
       this.drawBladeAt(ctx, ox, oy, this.spiritOrbitAngle + Math.PI * 0.5, 30, 2, this.thuLiemMode ? "#7ef9ec" : "#ffd647");
     }
 
-    let bobY = 0;
-    let windupPullX = 0;
-    let windupPullY = 0;
-
-    if (this.state === "WALK" || this.state === "RUN") {
-      bobY = -Math.abs(Math.round(Math.sin(this.walkCycle * Math.PI * 0.5) * 3));
-    } else if (this.state === "ATTACKING") {
-      const { dx, dy } = this.getAttackVector();
-      if (this.attackPhase === "WINDUP") {
-        windupPullX = -dx * 3;
-        windupPullY = -dy * 3;
-      } else if (this.attackPhase === "ACTIVE" && Math.abs(dy) > 0.3) {
-        windupPullY = dy * 4;
-      }
-    }
-
-    // 6. Vẽ Nhân Vật bằng bộ Sprite PNG gốc 96×96 trong assets/
-    const { stripKey, stripFrame, stripFlip, breathH } = this.resolveOriginalSprite(isMeditatingNow);
+    // 5. Vẽ Nhân Vật bằng bộ Sprite PNG gốc 96×96 với nội suy chuyển động mượt (60fps)
+    const { stripKey, stripFrame, stripFlip } = this.resolveOriginalSprite(isMeditatingNow);
     const stripImg = stripKey ? window.Assets.get(stripKey) : null;
     const chibiImg = window.Assets.get(this.getChibiKey());
 
@@ -1312,26 +1383,28 @@ window.Player = class Player {
       if (this.invulnTimer > 0 && this.hurtFlashTimer <= 0 && Math.floor(this.invulnTimer / 65) % 2 === 0) {
         ctx.globalAlpha = 0.62;
       }
-      ctx.translate(windupPullX, windupPullY + bobY);
-      if (stripFlip) ctx.scale(-1, 1);
+      ctx.translate(this.animOffsetX, this.animOffsetY + this.animBobY);
+      if (Math.abs(this.animTilt) > 0.001) ctx.rotate(this.animTilt);
+      ctx.scale((stripFlip ? -1 : 1) * this.animScaleX, this.animScaleY);
 
-      const drawH = sz + breathH;
-      const drawY = -drawH + 6;
+      const drawY = -sz + 6;
       const flashAlpha = this.hurtFlashTimer > 0 ? 0.85 : 0;
       ctx.imageSmoothingEnabled = false;
       window.SpriteFX.drawTinted(
         ctx, stripImg,
         stripFrame * 96, 0, 96, 96,
-        -sz / 2, drawY, sz, drawH,
+        -sz / 2, drawY, sz, sz,
         "#ffffff", flashAlpha
       );
       ctx.restore();
     } else if (chibiImg) {
       ctx.save();
       const f = this.facingDir === "DOWN" ? 0 : (this.facingDir === "UP" ? 3 : 2);
-      if (this.facingDir === "LEFT") ctx.scale(-1, 1);
+      ctx.translate(this.animOffsetX, this.animOffsetY + this.animBobY);
+      if (Math.abs(this.animTilt) > 0.001) ctx.rotate(this.animTilt);
+      ctx.scale((this.facingDir === "LEFT" ? -1 : 1) * this.animScaleX, this.animScaleY);
       ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(chibiImg, f * 48, 0, 48, 48, -40, -76 + bobY, 80, 80);
+      ctx.drawImage(chibiImg, f * 48, 0, 48, 48, -40, -76, 80, 80);
       ctx.restore();
     }
 

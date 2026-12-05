@@ -1938,11 +1938,6 @@ window.GearHubUI = (() => {
       cv.drawBackAura(g, player.realmIndex, animTimer, auraCol, false, effApp);
     }
 
-    // Phi kiếm lơ lửng sau lưng
-    if (poseMode !== "attack") {
-      player.drawBladeAt(g, dir === "left" ? 18 : -18, -46 + Math.sin(animTimer * 1.8) * 3, -Math.PI * 0.62, 32, 0, auraCol);
-    }
-
     let stripKey = "player_walk_down";
     let frame = 0;
     let flip = (dir === "left");
@@ -1972,12 +1967,15 @@ window.GearHubUI = (() => {
     }
 
     const stripImg = window.Assets?.get(stripKey);
-    const breathH = poseMode === "idle" ? Math.round(Math.sin(animTimer * 2.5) * 1.4) : 0;
     if (stripImg) {
       g.save();
-      if (flip) g.scale(-1, 1);
-      const drawH = 96 + breathH;
-      g.drawImage(stripImg, frame * 96, 0, 96, 96, -48, -drawH + 6, 96, drawH);
+      const wave = Math.sin(animTimer * (poseMode === "attack" ? 6.0 : 2.6));
+      const sx = poseMode === "attack" ? (1 + wave * 0.045) : (1 - wave * 0.015);
+      const sy = poseMode === "attack" ? (1 - wave * 0.04) : (1 + wave * 0.024);
+      const tilt = poseMode === "attack" ? wave * 0.06 * (flip ? -1 : 1) : 0;
+      if (Math.abs(tilt) > 0.001) g.rotate(tilt);
+      g.scale((flip ? -1 : 1) * sx, sy);
+      g.drawImage(stripImg, frame * 96, 0, 96, 96, -48, -90, 96, 96);
       g.restore();
     }
 
