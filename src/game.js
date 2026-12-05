@@ -732,54 +732,47 @@
     updateHUD();
   }
 
+  function drawOriginalPortrait(targetCtx, w, h, ageTier = "young", expression = 0) {
+    if (!targetCtx) return;
+    targetCtx.imageSmoothingEnabled = false;
+    targetCtx.clearRect(0, 0, w, h);
+    if (ageTier === "young") {
+      const img = window.Assets?.get("expressions_8bit");
+      const exprIdx = Math.max(0, Math.min(5, Math.floor(expression || 0)));
+      if (img) {
+        targetCtx.drawImage(img, exprIdx * 48, 0, 48, 48, 0, 0, w, h);
+        return;
+      }
+    }
+    const stageImg = window.Assets?.get("stages_8bit");
+    if (stageImg) {
+      const idx = ageTier === "elder" ? 2 : (ageTier === "middle" ? 1 : 0);
+      targetCtx.drawImage(stageImg, idx * 48, 0, 48, 48, 0, 0, w, h);
+    }
+  }
+
   function renderGenderPreviews() {
-    if (!window.CharVisuals) return;
-    const t = performance.now() * 0.001;
     const startPairs = [
-      ["startMalePreview", "male"],
-      ["startFemalePreview", "female"]
+      ["startMalePreview", 0],
+      ["startFemalePreview", 2]
     ];
-    for (const [id, g] of startPairs) {
+    for (const [id, exprIdx] of startPairs) {
       const cnv = document.getElementById(id);
       if (!cnv) continue;
-      const gCtx = cnv.getContext("2d");
-      window.CharVisuals.drawPortrait(gCtx, cnv.width, cnv.height, {
-        gender: g,
-        ageTier: "young",
-        realmIndex: 0,
-        mood: "calm",
-        appearance: {
-          faceStyle: g === selectedStartGender ? selectedStartFace : "auto",
-          hairStyle: selectedStartHair
-        },
-        timeSec: t
-      });
+      drawOriginalPortrait(cnv.getContext("2d"), cnv.width, cnv.height, "young", exprIdx);
     }
 
-    const baseReincApp = pendingReincarnation?.prevAppearance || player?.appearance || {};
     const reincPairs = [
-      ["reincMaleCanvas", "male"],
-      ["reincFemaleCanvas", "female"]
+      ["reincMaleCanvas", 0],
+      ["reincFemaleCanvas", 2]
     ];
-    for (const [id, g] of reincPairs) {
+    for (const [id, exprIdx] of reincPairs) {
       const cnv = document.getElementById(id);
       if (!cnv) continue;
-      const gCtx = cnv.getContext("2d");
-      const candFace = g === selectedReincGender ? selectedReincFace : baseReincApp.faceStyle;
-      const validFace = (candFace && window.CharVisuals.FACE_PRESETS?.[candFace]?.gender === g) ? candFace : "auto";
-      window.CharVisuals.drawPortrait(gCtx, cnv.width, cnv.height, {
-        gender: g,
-        ageTier: "young",
-        realmIndex: 0,
-        mood: "calm",
-        appearance: {
-          ...baseReincApp,
-          faceStyle: validFace,
-          hairStyle: selectedReincHair || baseReincApp.hairStyle || "dao_bun"
-        },
-        timeSec: t
-      });
+      drawOriginalPortrait(cnv.getContext("2d"), cnv.width, cnv.height, "young", exprIdx);
     }
+
+    if (!window.CharVisuals) return;
 
     const faceBtn = document.getElementById("btn-start-face");
     if (faceBtn) {
@@ -5547,18 +5540,8 @@
       ghubRenderAccum = nowMs;
       window.GearHubUI.renderAll(false);
     }
-    if (spCtx && spCanvas && window.CharVisuals) {
-      const mainB = player.weaponSlots.length ? window.GAME_CONFIG.biomes.find(b => b.id === player.weaponSlots[0]) : null;
-      const elemCol = res ? res.color : (mainB ? mainB.accentColor : null);
-      window.CharVisuals.drawPortrait(spCtx, spCanvas.width, spCanvas.height, {
-        gender: player.gender,
-        ageTier: player.getAgeTier(),
-        realmIndex: player.realmIndex,
-        mood: player.getPortraitMood(),
-        elemColor: elemCol,
-        appearance: player.getEffectiveAppearance ? player.getEffectiveAppearance() : player.appearance,
-        timeSec: player.idleCycle
-      });
+    if (spCtx && spCanvas) {
+      drawOriginalPortrait(spCtx, spCanvas.width, spCanvas.height, player.getAgeTier(), player.expression);
     }
   }
 
@@ -5768,19 +5751,7 @@
     renderStatusModalLive(res);
     if (npcModalOpen) drawActiveNpcPortrait();
 
-    if (window.CharVisuals) {
-      const mainB = player.weaponSlots.length ? window.GAME_CONFIG.biomes.find(b => b.id === player.weaponSlots[0]) : null;
-      const elemCol = res ? res.color : (mainB ? mainB.accentColor : null);
-      window.CharVisuals.drawPortrait(pCtx, pCanvas.width, pCanvas.height, {
-        gender: player.gender,
-        ageTier: player.getAgeTier(),
-        realmIndex: player.realmIndex,
-        mood: player.getPortraitMood(),
-        elemColor: elemCol,
-        appearance: player.getEffectiveAppearance ? player.getEffectiveAppearance() : player.appearance,
-        timeSec: player.idleCycle
-      });
-    }
+    drawOriginalPortrait(pCtx, pCanvas.width, pCanvas.height, player.getAgeTier(), player.expression);
 
     // Mini-Map Bản Đồ Hiện Tại (1600×1200)
     mCtx.clearRect(0, 0, mCanvas.width, mCanvas.height);

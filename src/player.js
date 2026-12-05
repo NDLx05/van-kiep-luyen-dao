@@ -1085,6 +1085,112 @@ window.Player = class Player {
     this.castAnimTimer = dur;
   }
 
+  resolveOriginalSprite(isMeditatingNow = false) {
+    const tier = this.getAgeTier();
+    let stripKey = null;
+    let stripFrame = 0;
+    let stripFlip = false;
+    let breathH = 0;
+
+    if (this.state === "IDLE" && !isMeditatingNow) {
+      breathH = Math.round(Math.sin(this.idleCycle) * 1.6);
+    }
+
+    if (isMeditatingNow) {
+      stripKey = "player_meditate";
+      stripFrame = Math.floor(this.meditateCycle) % 4;
+      stripFlip = false;
+    } else if (this.hurtAnimTimer > 0 && this.state !== "ATTACKING" && this.state !== "DASHING") {
+      stripKey = "player_hurt_reincarnate";
+      stripFrame = this.hurtAnimTimer > 180 ? 0 : (this.hurtAnimTimer > 90 ? 1 : 2);
+      stripFlip = (this.facingDir === "LEFT");
+    } else if (this.state === "ATTACKING") {
+      if (this.attackDir === "UP") {
+        if (tier === "middle" || tier === "elder") {
+          stripKey = tier === "elder" ? "stage_elder_anim" : "stage_middle_anim";
+          stripFrame = 1;
+        } else {
+          stripKey = "player_walk_up";
+          stripFrame = this.attackPhase === "WINDUP" ? 0 : (this.attackPhase === "ACTIVE" ? 2 : 1);
+        }
+        stripFlip = (this.attackPhase === "ACTIVE" && this.attackType === "slash");
+      } else if (this.attackDir === "DOWN") {
+        if (this.attackType === "slash") {
+          stripKey = "player_slash_down";
+          stripFrame = this.attackPhase === "WINDUP" ? 1 : (this.attackPhase === "ACTIVE" ? 2 : 3);
+          stripFlip = false;
+        } else if (tier === "middle" || tier === "elder") {
+          stripKey = tier === "elder" ? "stage_elder_anim" : "stage_middle_anim";
+          stripFrame = 0;
+          stripFlip = false;
+        } else {
+          stripKey = "player_slash_down";
+          stripFrame = this.attackPhase === "WINDUP" ? 0 : (this.attackPhase === "ACTIVE" ? 2 : 3);
+          stripFlip = false;
+        }
+      } else {
+        stripKey = `player_${this.attackType}_side`;
+        if (this.attackType === "slam") {
+          stripFrame = this.attackPhase === "WINDUP" ? 1 : (this.attackPhase === "ACTIVE" ? 2 : 3);
+        } else {
+          stripFrame = this.attackPhase === "WINDUP" ? 0 : (this.attackPhase === "ACTIVE" ? 2 : (this.attackPhase === "RECOVERY" ? 1 : 3));
+        }
+        stripFlip = (this.attackDir === "LEFT");
+      }
+    } else if (this.state === "DASHING") {
+      if (this.facingDir === "UP") {
+        stripKey = tier === "elder" ? "stage_elder_anim" : (tier === "middle" ? "stage_middle_anim" : "player_walk_up");
+        stripFrame = 1;
+        stripFlip = false;
+      } else {
+        stripKey = "player_dash_side";
+        stripFrame = Math.max(0, Math.min(3, Math.floor((1 - this.dashTimer / 240) * 4)));
+        stripFlip = (this.facingDir === "LEFT") || (this.facingDir === "DOWN" && this.lastSideDir === "LEFT");
+      }
+    } else if (this.state === "WALK" || this.state === "RUN") {
+      const stepFrame = Math.floor(this.walkCycle) % 4;
+      if (tier === "middle" || tier === "elder") {
+        stripKey = tier === "elder" ? "stage_elder_anim" : "stage_middle_anim";
+        if (this.facingDir === "UP") {
+          stripFrame = 1;
+          stripFlip = (stepFrame % 2 === 1);
+        } else if (this.facingDir === "DOWN") {
+          stripFrame = 0;
+          stripFlip = (stepFrame % 2 === 1);
+        } else {
+          stripFrame = 2;
+          stripFlip = (this.facingDir === "LEFT");
+          breathH = (stepFrame % 2 === 0) ? 1 : -1;
+        }
+      } else {
+        if (this.facingDir === "UP") {
+          stripKey = "player_walk_up";
+          stripFlip = false;
+        } else if (this.facingDir === "DOWN") {
+          stripKey = "player_walk_down";
+          stripFlip = false;
+        } else {
+          stripKey = this.state === "RUN" ? "player_run_side" : "player_walk_side";
+          stripFlip = (this.facingDir === "LEFT");
+        }
+        stripFrame = stepFrame;
+      }
+    } else {
+      if (tier === "middle" || tier === "elder") {
+        stripKey = tier === "elder" ? "stage_elder_anim" : "stage_middle_anim";
+        stripFrame = this.facingDir === "UP" ? 1 : (this.facingDir === "DOWN" ? 0 : 2);
+        stripFlip = (this.facingDir === "LEFT");
+      } else {
+        if (this.facingDir === "DOWN") { stripKey = "player_walk_down"; stripFlip = false; }
+        else if (this.facingDir === "UP") { stripKey = "player_walk_up"; stripFlip = false; }
+        else { stripKey = "player_walk_side"; stripFlip = (this.facingDir === "LEFT"); }
+        stripFrame = 0;
+      }
+    }
+
+    return { stripKey, stripFrame, stripFlip, breathH };
+  }
+
   draw(ctx, debug = false, forceMeditate = false) {
     const sz = 96;
     const tier = this.getAgeTier();
@@ -1094,30 +1200,22 @@ window.Player = class Player {
     const auraColor = res ? res.color : (mainBiome ? mainBiome.accentColor : null);
     const effApp = this.getEffectiveAppearance();
     const cv = window.CharVisuals;
-    const pose = cv ? cv.resolvePose(this, isMeditatingNow) : null;
-    const charSheet = (cv && pose)
-      ? cv.getCharacterSheet({
-          gender: this.gender,
-          ageTier: tier,
-          realmIndex: this.realmIndex,
-          corrupted: false,
-          appearance: effApp
-        }, pose.row)
-      : null;
+    const dashImg = window.Assets.get("player_dash_side");
+    const upImg = window.Assets.get(tier === "elder" ? "stage_elder_anim" : (tier === "middle" ? "stage_middle_anim" : "player_walk_up"));
 
-    // 1. Vẽ Tàn Ảnh Lướt Né / Tàn Ảnh Hoàng Kim
+    // 1. Vẽ Tàn Ảnh Lướt Né / Tàn Ảnh Hoàng Kim từ sprite gốc
     for (const a of this.afterimages) {
       ctx.save();
       ctx.globalAlpha = a.alpha * 0.72;
       ctx.translate(Math.round(a.x), Math.round(a.y));
-      if (charSheet && cv) {
-        const aRow = a.dir === "UP" ? cv.ROWS.DASH_UP : (a.dir === "DOWN" ? cv.ROWS.DASH_DOWN : cv.ROWS.DASH_SIDE);
-        if (cv.ensureRowBaked) cv.ensureRowBaked(charSheet, aRow);
+      const aImg = a.dir === "UP" ? (upImg || dashImg) : dashImg;
+      if (aImg) {
         if (a.dir === "LEFT") ctx.scale(-1, 1);
+        const aFrame = a.dir === "UP" ? 1 : 2;
         window.SpriteFX.drawTinted(
-          ctx, charSheet,
-          3 * cv.CELL, aRow * cv.CELL, cv.CELL, cv.CELL,
-          -sz / 2, -sz + 11, sz, sz,
+          ctx, aImg,
+          aFrame * 96, 0, 96, 96,
+          -sz / 2, -sz + 6, sz, sz,
           a.gold ? "#ffd647" : (auraColor || "#45f0df"), a.gold ? 0.65 : 0.30
         );
       }
@@ -1192,7 +1290,9 @@ window.Player = class Player {
     let windupPullX = 0;
     let windupPullY = 0;
 
-    if (this.state === "ATTACKING") {
+    if (this.state === "WALK" || this.state === "RUN") {
+      bobY = -Math.abs(Math.round(Math.sin(this.walkCycle * Math.PI * 0.5) * 3));
+    } else if (this.state === "ATTACKING") {
       const { dx, dy } = this.getAttackVector();
       if (this.attackPhase === "WINDUP") {
         windupPullX = -dx * 3;
@@ -1202,24 +1302,36 @@ window.Player = class Player {
       }
     }
 
-    // 6. Vẽ Nhân Vật 96×96 Bán-Chibi 8 Khung Hình Chi Tiết Cao
-    if (charSheet && cv && pose) {
+    // 6. Vẽ Nhân Vật bằng bộ Sprite PNG gốc 96×96 trong assets/
+    const { stripKey, stripFrame, stripFlip, breathH } = this.resolveOriginalSprite(isMeditatingNow);
+    const stripImg = stripKey ? window.Assets.get(stripKey) : null;
+    const chibiImg = window.Assets.get(this.getChibiKey());
+
+    if (stripImg) {
       ctx.save();
       if (this.invulnTimer > 0 && this.hurtFlashTimer <= 0 && Math.floor(this.invulnTimer / 65) % 2 === 0) {
         ctx.globalAlpha = 0.62;
       }
       ctx.translate(windupPullX, windupPullY + bobY);
-      if (pose.flip) ctx.scale(-1, 1);
+      if (stripFlip) ctx.scale(-1, 1);
 
-      const drawY = -sz + 11;
+      const drawH = sz + breathH;
+      const drawY = -drawH + 6;
       const flashAlpha = this.hurtFlashTimer > 0 ? 0.85 : 0;
       ctx.imageSmoothingEnabled = false;
       window.SpriteFX.drawTinted(
-        ctx, charSheet,
-        pose.frame * cv.CELL, pose.row * cv.CELL, cv.CELL, cv.CELL,
-        -sz / 2, drawY, sz, sz,
+        ctx, stripImg,
+        stripFrame * 96, 0, 96, 96,
+        -sz / 2, drawY, sz, drawH,
         "#ffffff", flashAlpha
       );
+      ctx.restore();
+    } else if (chibiImg) {
+      ctx.save();
+      const f = this.facingDir === "DOWN" ? 0 : (this.facingDir === "UP" ? 3 : 2);
+      if (this.facingDir === "LEFT") ctx.scale(-1, 1);
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(chibiImg, f * 48, 0, 48, 48, -40, -76 + bobY, 80, 80);
       ctx.restore();
     }
 

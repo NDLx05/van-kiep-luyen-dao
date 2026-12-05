@@ -125,3 +125,23 @@ Chi tiết đối chiếu và cách tái lập: `docs/05-TIEP-NHAN-2026-12-01.md
 - Đã kiểm tra CLI `--read` trả nội dung nguyên vẹn cho ba Skill của lỗi save/reload và danh mục liệt kê đủ 141 đường dẫn Skill trong 12 nhóm, UTF-8 đúng.
 - Tiếp theo khi thay thư viện: cập nhật danh mục/rule và kiểm tra `--check`; xác minh thuật toán hash nếu cần dùng lock làm cổng tin cậy. Các backlog gameplay trong mục 6 giữ nguyên.
 - Theo quy trình hiện hành, có thể tạo commit cục bộ sau khi kiểm tra đạt; chỉ push nhánh làm việc sau khi chủ dự án xác nhận riêng. Không force push hoặc tự merge `main`.
+
+## 8. Khôi Phục Hiển Thị Nhân Vật Bằng Bộ Sprite PNG Gốc — 05/12/2026
+
+### Đã hoàn thành
+- Nhánh làm việc: `use-original-character-assets` (tách từ `main` `418a2c2`). Không có thư viện Skill cài cục bộ trên VM (`tools/skill-router.cjs` báo thiếu `game-implement`, `rpg`, `game-ai`, `create-game-assets`), nên triển khai trực tiếp theo kiến trúc HTML5 Canvas/Vanilla JS hiện có.
+- `src/player.js`: thêm `resolveOriginalSprite()` và cập nhật `Player.draw()` để vẽ nhân vật chính cùng tàn ảnh Lướt Né bằng bộ sprite PNG gốc `96×96` trong `assets/anim/` (`player_walk_*`, `player_run_side`, `player_slash_*`, `player_thrust_side`, `player_slam_side`, `player_dash_side`, `player_meditate`, `player_hurt_reincarnate`, `stage_middle_anim`, `stage_elder_anim`, fallback `chibi_*`), giữ nguyên toàn bộ hào quang 5 cảnh giới/bộ 6 món, Phi Kiếm Hộ Thể, Kiếm Linh, Thu Liễm và combat VFX.
+- `src/enemy.js`: Boss Tâm Ma vẽ bằng `assets/anim/boss_tamma_anim.png` (fallback `chibi_tamma_front.png`), giữ nguyên hào quang đỏ, Kiếm Linh Pha 2 và vệt chém.
+- `src/meridian.js`: màn Đả Thông Kinh Mạch vẽ trực tiếp bằng `assets/anim/player_meditate.png`.
+- `src/equipment.js`: `drawPaperDollCanvas` trong Tab Đạo Thể & Tab Diện Mạo (`#paperDollCanvas`, `#wardrobeDollCanvas`) hiển thị nhân vật PNG gốc theo 4 hướng và 2 thế đứng/xuất kiếm, giữ nguyên hào quang và phi kiếm.
+- `src/game.js`: thêm `drawOriginalPortrait()` và dùng `assets/portraits/expressions_8bit.png` (Thanh Niên theo 6 biểu cảm) + `assets/portraits/stages_8bit.png` (Trung Niên / Lão Niên) cho chân dung HUD, bảng Trạng Thái và màn khởi tạo/Luân Hồi. 4 NPC Tứ Đường vẫn giữ nguyên hiển thị qua `CharVisuals`.
+- `tests/gameplay.test.cjs`: thêm ca hồi quy kiểm tra `Player.resolveOriginalSprite()` cho đủ trạng thái và 3 độ tuổi.
+
+### Kiểm chứng thực tế
+- `npm run check`: **PASS** (`17/17` module JS, `68/68` PNG tham chiếu, `7` bản đồ).
+- `npm test`: **25/25 PASS** (gồm 24 ca cũ + 1 ca mới kiểm tra ánh xạ sprite PNG gốc).
+- `npm run test:browser`: **16/16 PASS** trên Chrome desktop (`1280×720`) và mobile giả lập (`844×390`). Đã xem trực tiếp ảnh chụp `desktop-village.png`, `mobile-village.png` và `desktop-wardrobe.png` xác nhận nhân vật và chân dung PNG gốc hiển thị sắc nét, không lỗi console/pageerror.
+
+### Giới hạn & việc tiếp theo
+- Do bộ PNG gốc chỉ có 1 tạo hình Tán Tu nam (3 độ tuổi + Tâm Ma), các nút chọn mặt/tóc/phụ kiện ở Tab Diện Mạo vẫn hoạt động và lưu dữ liệu bình thường để giữ tương thích save, nhưng ngoại hình hiển thị trên Canvas dùng cố định bộ sprite PNG gốc.
+- Lưu ý GitHub Pages hiện trỏ tới nhánh `update-from-antigravity`; sau khi chủ dự án duyệt và xác nhận push/merge, cần đồng bộ nhánh deploy để bản web/điện thoại cập nhật.

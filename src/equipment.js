@@ -1918,7 +1918,7 @@ window.GearHubUI = (() => {
   function drawPaperDollCanvas(canvasId, player, dir = "down", poseMode = "idle") {
     const cnv = document.getElementById(canvasId);
     const cv = window.CharVisuals;
-    if (!cnv || !cv || !player) return;
+    if (!cnv || !player) return;
     const g = cnv.getContext("2d");
     g.clearRect(0, 0, cnv.width, cnv.height);
     g.imageSmoothingEnabled = false;
@@ -1929,45 +1929,61 @@ window.GearHubUI = (() => {
     const mainB = player.weaponSlots.length ? window.GAME_CONFIG.biomes.find(b => b.id === player.weaponSlots[0]) : null;
     const auraCol = res ? res.color : (mainB ? mainB.accentColor : "#26c9ba");
     const effApp = player.getEffectiveAppearance ? player.getEffectiveAppearance() : player.appearance;
-
-    let row = cv.ROWS.IDLE_DOWN;
-    if (poseMode === "attack") {
-      row = dir === "up" ? cv.ROWS.SLASH1_UP : (dir === "left" || dir === "right" ? cv.ROWS.SLASH1_SIDE : cv.ROWS.SLASH1_DOWN);
-    } else {
-      row = dir === "up" ? cv.ROWS.IDLE_UP : (dir === "left" || dir === "right" ? cv.ROWS.IDLE_SIDE : cv.ROWS.IDLE_DOWN);
-    }
+    const tier = player.getAgeTier ? player.getAgeTier() : "young";
 
     g.save();
     g.translate(cx, cy);
-    cv.drawUnderAura(g, player.realmIndex, animTimer, auraCol, "IDLE", false, effApp);
-    cv.drawBackAura(g, player.realmIndex, animTimer, auraCol, false, effApp);
+    if (cv) {
+      cv.drawUnderAura(g, player.realmIndex, animTimer, auraCol, "IDLE", false, effApp);
+      cv.drawBackAura(g, player.realmIndex, animTimer, auraCol, false, effApp);
+    }
 
     // Phi kiếm lơ lửng sau lưng
     if (poseMode !== "attack") {
       player.drawBladeAt(g, dir === "left" ? 18 : -18, -46 + Math.sin(animTimer * 1.8) * 3, -Math.PI * 0.62, 32, 0, auraCol);
     }
 
-    const sheet = cv.getCharacterSheet({
-      gender: player.gender,
-      ageTier: player.getAgeTier(),
-      realmIndex: player.realmIndex,
-      corrupted: false,
-      appearance: effApp
-    }, row);
-    if (cv.ensureRowBaked) cv.ensureRowBaked(sheet, row);
+    let stripKey = "player_walk_down";
+    let frame = 0;
+    let flip = (dir === "left");
+    if (poseMode === "attack") {
+      const atkFrame = Math.floor(animTimer * 6) % 4;
+      if (dir === "up") {
+        stripKey = tier === "elder" ? "stage_elder_anim" : (tier === "middle" ? "stage_middle_anim" : "player_walk_up");
+        frame = (tier === "young") ? atkFrame : 1;
+        flip = false;
+      } else if (dir === "down") {
+        stripKey = "player_slash_down";
+        frame = atkFrame;
+        flip = false;
+      } else {
+        stripKey = "player_slash_side";
+        frame = atkFrame;
+      }
+    } else if (tier === "middle" || tier === "elder") {
+      stripKey = tier === "elder" ? "stage_elder_anim" : "stage_middle_anim";
+      frame = dir === "up" ? 1 : (dir === "down" ? 0 : 2);
+      flip = (dir === "left");
+    } else {
+      if (dir === "up") { stripKey = "player_walk_up"; flip = false; }
+      else if (dir === "down") { stripKey = "player_walk_down"; flip = false; }
+      else { stripKey = "player_walk_side"; }
+      frame = 0;
+    }
 
-    const frame = poseMode === "attack"
-      ? (Math.floor(animTimer * 7.5) % 8)
-      : (Math.floor(animTimer * 3.2) % 6);
-
-    g.save();
-    if (dir === "left") g.scale(-1, 1);
-    g.drawImage(sheet, frame * cv.CELL, row * cv.CELL, cv.CELL, cv.CELL, -48, -85, 96, 96);
-    g.restore();
+    const stripImg = window.Assets?.get(stripKey);
+    const breathH = poseMode === "idle" ? Math.round(Math.sin(animTimer * 2.5) * 1.4) : 0;
+    if (stripImg) {
+      g.save();
+      if (flip) g.scale(-1, 1);
+      const drawH = 96 + breathH;
+      g.drawImage(stripImg, frame * 96, 0, 96, 96, -48, -drawH + 6, 96, drawH);
+      g.restore();
+    }
 
     if (poseMode === "attack") {
       const ang = dir === "up" ? -Math.PI * 0.5 : (dir === "left" ? Math.PI : (dir === "right" ? 0 : Math.PI * 0.5));
-      const swing = Math.sin((frame / 8) * Math.PI) * 0.9 - 0.35;
+      const swing = Math.sin(((Math.floor(animTimer * 7.5) % 8) / 8) * Math.PI) * 0.9 - 0.35;
       player.drawBladeAt(g, Math.cos(ang) * 20, -34 + Math.sin(ang) * 14, ang + swing, 36, 1, auraCol);
     }
     g.restore();

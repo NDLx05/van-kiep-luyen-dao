@@ -71,3 +71,33 @@ test('harvested resources regrow after 120 seconds', () => {
   herb.update(1.1);
   assert.equal(herb.alive, true);
 });
+
+test('player resolveOriginalSprite maps states and age tiers to original PNG strips', () => {
+  const win = gameplay();
+  const player = new win.Player(800, 665);
+
+  player.facingDir = 'DOWN';
+  assert.equal(player.resolveOriginalSprite(false).stripKey, 'player_walk_down');
+
+  player.state = 'RUN';
+  player.facingDir = 'LEFT';
+  const runSide = player.resolveOriginalSprite(false);
+  assert.equal(runSide.stripKey, 'player_run_side');
+  assert.equal(runSide.stripFlip, true);
+
+  player.state = 'ATTACKING';
+  player.attackType = 'thrust';
+  player.attackDir = 'RIGHT';
+  player.attackPhase = 'ACTIVE';
+  assert.equal(player.resolveOriginalSprite(false).stripKey, 'player_thrust_side');
+
+  assert.equal(player.resolveOriginalSprite(true).stripKey, 'player_meditate');
+
+  player.state = 'IDLE';
+  player.lifespan = 30;
+  player.maxLifespan = 100;
+  assert.equal(player.resolveOriginalSprite(false).stripKey, 'stage_middle_anim');
+
+  player.lifespan = 10;
+  assert.equal(player.resolveOriginalSprite(false).stripKey, 'stage_elder_anim');
+});
