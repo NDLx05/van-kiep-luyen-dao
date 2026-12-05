@@ -3570,17 +3570,18 @@
   }
 
   function getActiveDirectionalInput() {
-    if (hasBlockingPlayModal()) return { x: 0, y: 0, shift: false };
+    if (hasBlockingPlayModal()) return { x: 0, y: 0, shift: false, mag: 0 };
     const tMove = (window.TouchControls && window.TouchControls.isActive())
       ? window.TouchControls.getMoveInput()
       : null;
     if (tMove && tMove.active) {
-      return { x: tMove.x, y: tMove.y, shift: !!tMove.shift };
+      return { x: tMove.x, y: tMove.y, shift: !!tMove.shift, mag: tMove.mag || 1 };
     }
     return {
       x: (keys["d"] || keys["arrowright"] ? 1 : 0) - (keys["a"] || keys["arrowleft"] ? 1 : 0),
       y: (keys["s"] || keys["arrowdown"] ? 1 : 0) - (keys["w"] || keys["arrowup"] ? 1 : 0),
-      shift: !!keys["shift"]
+      shift: !!keys["shift"],
+      mag: 1
     };
   }
 
@@ -6127,15 +6128,38 @@
       }
     }
 
+    player.currentBiomeId = world.currentMapId;
+    const biomeDustMap = {
+      village: "#d8cbb0",
+      wood: "#88c96b",
+      ice: "#a8ecff",
+      fire: "#ff8c42",
+      thunder: "#c98eff",
+      trial: "#e8d29e",
+      sandbox: "#b8e6dc"
+    };
     while (player.dustQueue.length > 0) {
       const d = player.dustQueue.shift();
-      const glideCol = player.realmIndex >= 4 ? "#7df9ff" : (player.realmIndex >= 3 ? "#ffd647" : (curBiome.dustColor || "#dfd2b5"));
+      const baseDust = biomeDustMap[world.currentMapId] || curBiome.dustColor || "#dfd2b5";
+      const dustCol = d.kind === "glide"
+        ? (player.realmIndex >= 4 ? "#9cf7ff" : "#e3a6ff")
+        : (d.kind === "brake" ? "#f2e8d0" : baseDust);
+      const sz = d.kind === "brake" ? (4 + Math.floor(Math.random() * 3)) : (3 + Math.floor(Math.random() * 2));
       particles.push({
         x: d.x, y: d.y, vx: d.vx, vy: d.vy,
-        sz: 3 + Math.floor(Math.random() * 3),
-        color: glideCol,
-        life: 0.28, maxLife: 0.28
+        sz,
+        color: dustCol,
+        life: d.kind === "brake" ? 0.34 : 0.26,
+        maxLife: d.kind === "brake" ? 0.34 : 0.26
       });
+    }
+    if (player.stepSoundQueue) {
+      while (player.stepSoundQueue.length > 0) {
+        const st = player.stepSoundQueue.shift();
+        if (window.Audio8Bit && window.Audio8Bit.playFootstep) {
+          window.Audio8Bit.playFootstep(world.currentMapId, st.isRun, st.isGlide);
+        }
+      }
     }
 
     enforceTamMaArena();
@@ -6669,10 +6693,19 @@
       if (player.hp > 0 && !tamMaBoss && !trialState.active) saveCurrentRun(true);
     }
 
-    const tx = Math.max(0, Math.min(world.width - canvas.width, player.x - canvas.width / 2));
-    const ty = Math.max(0, Math.min(world.height - canvas.height, player.y - canvas.height / 2));
-    camera.x += (tx - camera.x) * Math.min(1, dt * 8);
-    camera.y += (ty - camera.y) * Math.min(1, dt * 8);
+    const isMobileView = (window.TouchControls && window.TouchControls.isActive()) || window.innerWidth <= 900;
+    const maxLook = isMobileView ? 22 : 36;
+    const lookTargetX = Math.max(-maxLook, Math.min(maxLook, ((player.vx || 0) / 240) * maxLook));
+    const lookTargetY = Math.max(-maxLook * 0.75, Math.min(maxLook * 0.75, ((player.vy || 0) / 240) * maxLook * 0.75));
+    const lookAlpha = 1 - Math.exp(-5.5 * dt);
+    camera.lookX = (camera.lookX || 0) + (lookTargetX - (camera.lookX || 0)) * lookAlpha;
+    camera.lookY = (camera.lookY || 0) + (lookTargetY - (camera.lookY || 0)) * lookAlpha;
+
+    const tx = Math.max(0, Math.min(world.width - canvas.width, player.x + camera.lookX - canvas.width / 2));
+    const ty = Math.max(0, Math.min(world.height - canvas.height, player.y + camera.lookY - canvas.height / 2));
+    const camAlpha = 1 - Math.exp(-8.5 * dt);
+    camera.x += (tx - camera.x) * camAlpha;
+    camera.y += (ty - camera.y) * camAlpha;
     if (camera.shakeTimer > 0) {
       camera.shakeTimer = Math.max(0, camera.shakeTimer - dt * 1000);
       camera.shakePhase += dt * 58;

@@ -123,6 +123,7 @@ window.TouchControls = (() => {
       moveState.shift = false;
       moveState.active = false;
       moveState.ratio = ratio;
+      moveState.mag = 0;
       moveState.dir = null;
       updateJoystickVisual(0, 0, shiftBaseX, shiftBaseY);
       return;
@@ -131,6 +132,8 @@ window.TouchControls = (() => {
     const nx = rawDx / dist;
     const ny = rawDy / dist;
     const isRun = ratio > RUN_THRESHOLD_RATIO;
+    const normRatio = Math.max(0, Math.min(1, (ratio - DEADZONE_RATIO) / (1 - DEADZONE_RATIO)));
+    const mag = 0.38 + normRatio * 0.62;
     const dir = Math.abs(nx) >= Math.abs(ny)
       ? (nx >= 0 ? "RIGHT" : "LEFT")
       : (ny >= 0 ? "DOWN" : "UP");
@@ -140,6 +143,7 @@ window.TouchControls = (() => {
     moveState.shift = isRun;
     moveState.active = true;
     moveState.ratio = ratio;
+    moveState.mag = mag;
     moveState.dir = dir;
 
     updateJoystickVisual(nx * clamped, ny * clamped, shiftBaseX, shiftBaseY);
@@ -156,6 +160,7 @@ window.TouchControls = (() => {
     moveState.shift = false;
     moveState.active = false;
     moveState.ratio = 0;
+    moveState.mag = 0;
     moveState.dir = null;
     updateJoystickVisual(0, 0, 0, 0);
   }

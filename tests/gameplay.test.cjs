@@ -101,3 +101,38 @@ test('player resolveOriginalSprite maps states and age tiers to original PNG str
   player.lifespan = 10;
   assert.equal(player.resolveOriginalSprite(false).stripKey, 'stage_elder_anim');
 });
+
+test('movement physics supports snappy accel, 180-degree brake, analog speed and Ngu Phong glide', () => {
+  const win = gameplay();
+  const player = new win.Player(800, 665);
+  player.currentBiomeId = 'ice';
+
+  // Accelerate right with run
+  for (let i = 0; i < 12; i++) {
+    player.update(0.016, { x: 1, y: 0, shift: true, mag: 1 });
+  }
+  assert.ok(player.vx > 160, 'expected snappy acceleration');
+  assert.ok(player.footprints.length > 0, 'expected ground footprints');
+  assert.ok(player.windLines.length > 0, 'expected run wind lines');
+
+  // Reverse 180 degrees -> triggers brake
+  player.update(0.016, { x: -1, y: 0, shift: true, mag: 1 });
+  assert.ok(player.brakeTimer > 0, 'expected 180-degree turn brake');
+
+  // Release input -> decelerates cleanly to 0
+  for (let i = 0; i < 20; i++) {
+    player.update(0.016, { x: 0, y: 0, shift: false, mag: 0 });
+  }
+  assert.equal(player.vx, 0);
+  assert.equal(player.vy, 0);
+
+  // Nguyen Anh (realm 3) running activates Ngu Phong glide
+  player.realmIndex = 3;
+  player.footprints = [];
+  player.stepSoundQueue = [];
+  for (let i = 0; i < 10; i++) {
+    player.update(0.016, { x: 1, y: 0, shift: true, mag: 1 });
+  }
+  assert.ok(player.animBobY < -3, 'expected Ngu Phong slight levitation while running');
+  assert.ok(player.stepSoundQueue.some(s => s.isGlide), 'expected glide step sound');
+});

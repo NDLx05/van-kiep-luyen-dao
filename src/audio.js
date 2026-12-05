@@ -589,11 +589,48 @@ window.Audio8Bit = (() => {
     pitchMul = 1.0;
   }
 
+  function playFootstep(biomeId = "village", isRun = false, isGlide = false) {
+    if (settings.muted || settings.sfxMuted || settings.sfxVol <= 0.01) return;
+    if (!ctx || ctx.state !== "running") return;
+    pitchMul = 0.93 + Math.random() * 0.14;
+    const vol = isRun ? 0.068 : 0.046;
+    if (isGlide) {
+      tone(520, 0.055, "sine", vol * 0.72, 690);
+      noise(0.05, vol * 0.65, 2400);
+      pitchMul = 1.0;
+      return;
+    }
+    switch (biomeId) {
+      case "ice":
+        noise(0.038, vol * 0.95, 2900);
+        tone(960, 0.024, "sine", vol * 0.42, 720);
+        break;
+      case "wood":
+        noise(0.042, vol * 0.85, 1150);
+        tone(145, 0.028, "triangle", vol * 0.55, 98);
+        break;
+      case "fire":
+        noise(0.038, vol * 0.95, 1650);
+        tone(130, 0.03, "square", vol * 0.38, 86);
+        break;
+      case "thunder":
+        noise(0.032, vol * 0.9, 2250);
+        tone(240, 0.024, "triangle", vol * 0.48, 170);
+        break;
+      default:
+        tone(178, 0.028, "triangle", vol * 0.78, 118);
+        noise(0.024, vol * 0.55, 920);
+        break;
+    }
+    pitchMul = 1.0;
+  }
+
   return {
     unlock: ensureCtx,
     getContextState: () => (ctx ? ctx.state : "uninitialized"),
     BIOME_THEMES,
     play,
+    playFootstep,
     startBgm,
     stopBgm,
     setCombatMode,

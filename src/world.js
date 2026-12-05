@@ -644,8 +644,17 @@ window.World = class World {
     if (dSq < r * r) {
       if (dSq > 0.0001) {
         const d = Math.sqrt(dSq);
-        entity.x += (dx / d) * (r - d);
-        entity.y += (dy / d) * (r - d);
+        const overlap = r - d;
+        const nx = dx / d;
+        const ny = dy / d;
+        entity.x += nx * overlap;
+        entity.y += ny * overlap;
+        // Trượt góc mượt (corner-slide) khi nhân vật quẹt sát mép công trình
+        if (Math.abs(nx) > 0.25 && Math.abs(ny) > 0.25 && (entity.vx || entity.vy)) {
+          const slide = Math.min(2.4, overlap * 0.45);
+          entity.x += Math.sign(nx) * slide * 0.35;
+          entity.y += Math.sign(ny) * slide * 0.35;
+        }
       } else {
         entity.y = ry + rh + r;
       }

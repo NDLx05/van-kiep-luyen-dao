@@ -150,3 +150,9 @@ Chi tiết đối chiếu và cách tái lập: `docs/05-TIEP-NHAN-2026-12-01.md
 - `src/player.js`: bỏ phần vẽ Phi Kiếm lơ lửng sau lưng trong `Player.draw()` (vẫn giữ kiếm khi ra đòn và Kiếm Linh Ô 3 Nguyên Anh); bổ sung `updateVisualMotion(dt)` nội suy mũ 60fps (`animScaleX`, `animScaleY`, `animTilt`, `animOffsetX`, `animOffsetY`, `animBobY`) cho nhịp thở đứng yên, nhún bước + nghiêng thân khi đi/chạy, co kéo đà đánh (`WINDUP → ACTIVE → RECOVERY`), lướt né (kèm tàn ảnh theo chu kỳ đều `32ms`), tọa thiền và giật lùi khi trúng đòn.
 - `src/equipment.js`: bỏ kiếm bay sau lưng trong `drawPaperDollCanvas()` và áp dụng chuyển động thở/vung kiếm mượt liên tục cho khung xem trước.
 - Kiểm chứng lại: `npm run check` (**PASS**), `npm test` (**25/25 PASS**), `npm run test:browser` (**16/16 PASS** desktop & mobile); đã kiểm tra ảnh chụp `mobile-village.png` và `desktop-wardrobe.png`.
+
+### Nâng cấp di chuyển toàn diện (05/12/2026)
+- **Vật lý & điều khiển (`src/player.js`, `src/world.js`, `src/touch.js`):** gia tốc/giảm tốc nhạy kiểu ARPG (~`0.08s`/`0.10s`), phanh gắt 180° kèm khói phanh, trượt góc vật cản (`World.pushOutRect`) và điều tốc tuyến tính theo độ kéo analog (`mag`) trên joystick điện thoại.
+- **Thị giác & Thân pháp 5 Cảnh Giới (`src/player.js`, `src/game.js`):** dấu chân/bụi theo 5 vùng địa hình (Làng, Mộc, Băng, Hỏa, Lôi), vệt gió khi chạy, bóng chân động co giãn theo độ cao bước/lơ lửng; tiến hóa thân pháp 5 cảnh giới (Luyện Khí → Trúc Cơ vệt gió → Kim Đan kim quang & tàn ảnh ngoặt → Nguyên Anh Ngự Phong lướt nhẹ + sóng khí → Hóa Thần tiên quang & tàn ảnh mịn).
+- **Camera & âm thanh (`src/game.js`, `src/audio.js`):** camera look-ahead mượt (~`36px` PC / ~`22px` mobile) và tiếng bước chân / gió Ngự Phong 8-bit (`Audio8Bit.playFootstep`) theo 5 vùng địa hình.
+- **Kiểm chứng:** `npm run check` (**PASS**), `npm test` (**26/26 PASS**, thêm ca kiểm thử gia tốc/phanh 180°/Ngự Phong), `npm run test:browser` (**16/16 PASS** desktop & mobile).

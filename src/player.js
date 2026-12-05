@@ -109,6 +109,16 @@ window.Player = class Player {
     this.hurtPushVy = 0;
     this.afterimages = [];
     this.dustQueue = [];
+    this.stepSoundQueue = [];
+    this.footprints = [];
+    this.windLines = [];
+
+    this.vx = 0;
+    this.vy = 0;
+    this.brakeTimer = 0;
+    this.lastStepHalf = 0;
+    this.realmTrailTimer = 0;
+    this.currentBiomeId = "village";
 
     this.idleCycle = 0;
     this.walkCycle = 0;
@@ -876,6 +886,18 @@ window.Player = class Player {
       this.afterimages[i].alpha -= dt * 4.5;
       if (this.afterimages[i].alpha <= 0) this.afterimages.splice(i, 1);
     }
+    for (let i = this.footprints.length - 1; i >= 0; i--) {
+      this.footprints[i].life -= dt;
+      if (this.footprints[i].life <= 0) this.footprints.splice(i, 1);
+    }
+    for (let i = this.windLines.length - 1; i >= 0; i--) {
+      const w = this.windLines[i];
+      w.x += w.vx * dt;
+      w.y += w.vy * dt;
+      w.life -= dt;
+      if (w.life <= 0) this.windLines.splice(i, 1);
+    }
+    if (this.brakeTimer > 0) this.brakeTimer = Math.max(0, this.brakeTimer - dt);
 
     if (this.hitstopTimer > 0) {
       this.hitstopTimer = Math.max(0, this.hitstopTimer - dtMs);
@@ -1011,32 +1033,133 @@ window.Player = class Player {
       return;
     }
 
-    // 3. DI CHUYỂN 4 HƯỚNG (WALK / RUN)
+    // 3. DI CHUYỂN NHẠY KIỂU ARPG (GIA TỐC / GIẢM TỐC / PHANH 180° / ANALOG / THÂN PHÁP 5 CẢNH GIỚI)
     const len = Math.hypot(input.x, input.y);
-    if (len > 0) {
+    const baseSpeed = this.getEffectiveMoveSpeed(input.shift);
+    const safeDt = Math.max(0, Math.min(0.05, dt || 0));
+
+    if (len > 0 && this.state !== "MEDITATING") {
       const nx = input.x / len;
       const ny = input.y / len;
-      const speed = this.getEffectiveMoveSpeed(input.shift);
+      const analogMag = (typeof input.mag === "number" && input.mag > 0)
+        ? Math.max(0.35, Math.min(1, input.mag))
+        : 1.0;
+      const targetSpd = baseSpeed * analogMag;
+      const tvx = nx * targetSpd;
+      const tvy = ny * targetSpd;
+
+      const curSpd = Math.hypot(this.vx, this.vy);
+      let accelRate = 28; // ~0.08s đạt ~90% tốc độ — nhạy kiểu ARPG
+      if (curSpd > 105) {
+        const dot = (this.vx * nx + this.vy * ny) / curSpd;
+        if (dot < -0.45 && this.brakeTimer <= 0) {
+          // Phanh gắt khi ngoặt ngược hướng ~180°
+          this.brakeTimer = 0.14;
+          accelRate = 40;
+          for (let b = 0; b < 3; b++) {
+            this.dustQueue.push({
+              x: this.x + (Math.random() - 0.5) * 10,
+              y: this.y + 1 + (Math.random() - 0.5) * 4,
+              vx: this.vx * 0.22 + (Math.random() - 0.5) * 24,
+              vy: this.vy * 0.22 - 14 - Math.random() * 14,
+              kind: "brake"
+            });
+          }
+          if (this.realmIndex >= 2) {
+            this.afterimages.push({ x: this.x, y: this.y, dir: this.facingDir, alpha: 0.36, gold: this.realmIndex === 2 });
+          }
+        }
+      }
+
+      const aBlend = 1 - Math.exp(-accelRate * safeDt);
+      this.vx += (tvx - this.vx) * aBlend;
+      this.vy += (tvy - this.vy) * aBlend;
+
       this.state = input.shift ? "RUN" : "WALK";
       this.isMakingNoise = input.shift;
-      this.x += nx * speed * dt;
-      this.y += ny * speed * dt;
+      this.x += this.vx * safeDt;
+      this.y += this.vy * safeDt;
       this.clamp();
-      this.walkCycle += dt * (input.shift ? 13.5 : 9.2);
 
-      if (input.shift) {
-        this.runDustTimer -= dt;
-        if (this.runDustTimer <= 0) {
-          this.runDustTimer = 0.085;
-          this.dustQueue.push({
-            x: this.x - nx * 9 + (Math.random() - 0.5) * 8,
-            y: this.y + 1 + (Math.random() - 0.5) * 4,
-            vx: -nx * (18 + Math.random() * 22) + (Math.random() - 0.5) * 14,
-            vy: -12 - Math.random() * 16
+      const moveSpd = Math.hypot(this.vx, this.vy);
+      const spdRatio = Math.max(0.35, Math.min(1.35, moveSpd / Math.max(1, baseSpeed)));
+      this.walkCycle += safeDt * (input.shift ? 13.5 : 9.2) * spdRatio;
+
+      // Đồng bộ dấu chân, bụi địa hình và tiếng bước chân theo đúng nhịp tiếp đất
+      const stepHalf = Math.floor(this.walkCycle);
+      if (stepHalf !== this.lastStepHalf) {
+        this.lastStepHalf = stepHalf;
+        const isGlide = input.shift && this.realmIndex >= 3;
+        this.stepSoundQueue.push({ isRun: !!input.shift, isGlide });
+        const sideSign = (stepHalf % 2 === 0) ? 1 : -1;
+        const perpX = -ny * 4.5 * sideSign;
+        const perpY = nx * 2.5 * sideSign;
+        if (this.footprints.length < 28) {
+          this.footprints.push({
+            x: this.x + perpX,
+            y: this.y + 1 + perpY,
+            biome: this.currentBiomeId || "village",
+            isGlide,
+            realm: this.realmIndex,
+            life: isGlide ? 0.55 : 1.35,
+            maxLife: isGlide ? 0.55 : 1.35
           });
+        }
+        if (!isGlide && (input.shift || stepHalf % 2 === 0)) {
+          this.dustQueue.push({
+            x: this.x - nx * 7 + perpX,
+            y: this.y + 1 + perpY,
+            vx: -nx * (14 + Math.random() * 18) + (Math.random() - 0.5) * 12,
+            vy: -10 - Math.random() * 14,
+            kind: input.shift ? "run" : "walk"
+          });
+        }
+      }
+
+      // Hiệu ứng Thân Pháp 5 Cảnh Giới khi chạy nhanh
+      if (input.shift && moveSpd > 95) {
+        this.runDustTimer -= safeDt;
+        if (this.runDustTimer <= 0) {
+          this.runDustTimer = this.realmIndex >= 3 ? 0.065 : 0.09;
+          // Vệt gió / linh khí chạy nhanh (Trúc Cơ trở lên hoặc chạy nước rút)
+          if (this.windLines.length < 22) {
+            const wCol = this.realmIndex >= 4 ? "#e6fcff"
+              : (this.realmIndex === 3 ? "#d59eff"
+                : (this.realmIndex === 2 ? "#ffd647"
+                  : (this.realmIndex === 1 ? "#72f5e6" : "rgba(255,250,235,0.72)")));
+            this.windLines.push({
+              x: this.x - nx * 10 + (Math.random() - 0.5) * 18,
+              y: this.y - 14 - Math.random() * 34,
+              vx: -nx * (65 + Math.random() * 45),
+              vy: -ny * (45 + Math.random() * 30),
+              len: 10 + Math.random() * (this.realmIndex >= 2 ? 12 : 7),
+              ang: Math.atan2(ny, nx),
+              color: wCol,
+              life: 0.22,
+              maxLife: 0.22
+            });
+          }
+          if (this.realmIndex >= 3) {
+            this.dustQueue.push({
+              x: this.x - nx * 8 + (Math.random() - 0.5) * 10,
+              y: this.y - 2 + (Math.random() - 0.5) * 4,
+              vx: -nx * 24 + (Math.random() - 0.5) * 14,
+              vy: -6 - Math.random() * 10,
+              kind: "glide"
+            });
+          }
+        }
+        // Hóa Thần: Súc Địa Thành Thốn để lại tàn ảnh tiên quang mịn khi chạy nhanh
+        if (this.realmIndex >= 4) {
+          this.realmTrailTimer -= safeDt;
+          if (this.realmTrailTimer <= 0) {
+            this.realmTrailTimer = 0.095;
+            this.afterimages.push({ x: this.x, y: this.y, dir: this.facingDir, alpha: 0.30, gold: false });
+          }
         }
       } else {
         this.runDustTimer = 0;
+        this.realmTrailTimer = 0;
       }
 
       if (Math.abs(nx) >= Math.abs(ny)) {
@@ -1047,9 +1170,27 @@ window.Player = class Player {
       }
       this.aimDir = this.facingDir;
     } else if (this.state !== "MEDITATING") {
+      // Giảm tốc gọn ~0.10s
+      const dBlend = 1 - Math.exp(-24 * safeDt);
+      this.vx += (0 - this.vx) * dBlend;
+      this.vy += (0 - this.vy) * dBlend;
+      const remSpd = Math.hypot(this.vx, this.vy);
+      if (remSpd > 6) {
+        this.x += this.vx * safeDt;
+        this.y += this.vy * safeDt;
+        this.clamp();
+      } else {
+        this.vx = 0;
+        this.vy = 0;
+      }
       this.state = "IDLE";
       this.walkCycle = 0;
+      this.lastStepHalf = 0;
       this.runDustTimer = 0;
+      this.realmTrailTimer = 0;
+    } else {
+      this.vx = 0;
+      this.vy = 0;
     }
     this.updateVisualMotion(dt);
   }
@@ -1093,18 +1234,34 @@ window.Player = class Player {
       targetSX = 1.14;
       targetSY = 0.88;
       targetTilt = (this.dashDirX || dirSign) * 0.14;
-      targetBob = -2.2;
+      targetBob = -2.8;
       smoothRate = 28;
     } else if (this.state === "WALK" || this.state === "RUN") {
       const isRun = this.state === "RUN";
-      const stride = Math.sin(this.walkCycle * Math.PI * 0.5);
-      const lift = Math.abs(stride);
-      targetBob = -lift * (isRun ? 4.2 : 2.6);
-      // Nhún nhẹ khi chân chạm đất, vươn nhẹ khi nhấc bước
-      targetSY = 1 + (lift - 0.5) * (isRun ? 0.08 : 0.05);
-      targetSX = 1 - (lift - 0.5) * (isRun ? 0.06 : 0.035);
-      targetTilt = dirSign * (isRun ? 0.065 : 0.03) + stride * (isRun ? 0.025 : 0.014);
-      smoothRate = 22;
+      const isGlide = isRun && this.realmIndex >= 3;
+      if (isGlide) {
+        // Nguyên Anh / Hóa Thần Ngự Phong: lướt nhẹ cách mặt đất êm ái
+        const glideWave = Math.sin(this.idleCycle * 2.4);
+        targetBob = (this.realmIndex >= 4 ? -8.5 : -6.0) + glideWave * 1.8;
+        targetSY = 1.02 + glideWave * 0.015;
+        targetSX = 0.985;
+        targetTilt = dirSign * (this.realmIndex >= 4 ? 0.095 : 0.08);
+        smoothRate = 18;
+      } else {
+        const stride = Math.sin(this.walkCycle * Math.PI * 0.5);
+        const lift = Math.abs(stride);
+        targetBob = -lift * (isRun ? 4.2 : 2.6);
+        targetSY = 1 + (lift - 0.5) * (isRun ? 0.08 : 0.05);
+        targetSX = 1 - (lift - 0.5) * (isRun ? 0.06 : 0.035);
+        targetTilt = dirSign * (isRun ? 0.065 : 0.03) + stride * (isRun ? 0.025 : 0.014);
+        smoothRate = 22;
+      }
+      if (this.brakeTimer > 0) {
+        targetSX = 1.09;
+        targetSY = 0.91;
+        targetTilt = -dirSign * 0.10;
+        smoothRate = 30;
+      }
     } else if (this.state === "MEDITATING") {
       const floatWave = Math.sin(this.meditateCycle * 0.65);
       targetBob = -3.0 + floatWave * 2.8;
@@ -1297,6 +1454,45 @@ window.Player = class Player {
     const dashImg = window.Assets.get("player_dash_side");
     const upImg = window.Assets.get(tier === "elder" ? "stage_elder_anim" : (tier === "middle" ? "stage_middle_anim" : "player_walk_up"));
 
+    // 0. Dấu chân & vòng khí Ngự Phong trên mặt đất theo 5 vùng địa hình
+    for (const fp of this.footprints) {
+      const a = Math.max(0, fp.life / fp.maxLife);
+      ctx.save();
+      if (fp.isGlide) {
+        const prog = 1 - a;
+        ctx.globalAlpha = a * 0.55;
+        ctx.strokeStyle = fp.realm >= 4 ? "#9cf7ff" : "#d99bff";
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.ellipse(fp.x, fp.y, 7 + prog * 14, 3 + prog * 5, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      } else {
+        ctx.globalAlpha = a * 0.34;
+        ctx.fillStyle = fp.biome === "ice" ? "#8ad8f0"
+          : (fp.biome === "fire" ? "#4a241b"
+            : (fp.biome === "thunder" ? "#4e3373"
+              : (fp.biome === "wood" ? "#425930" : "#5c503e")));
+        ctx.beginPath();
+        ctx.ellipse(fp.x, fp.y, 3.6, 1.9, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // 0.5. Vệt gió / linh khí khi chạy nhanh
+    for (const wl of this.windLines) {
+      const a = Math.max(0, wl.life / wl.maxLife);
+      ctx.save();
+      ctx.globalAlpha = a * 0.68;
+      ctx.strokeStyle = wl.color;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(wl.x, wl.y);
+      ctx.lineTo(wl.x - Math.cos(wl.ang) * wl.len, wl.y - Math.sin(wl.ang) * wl.len);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     // 1. Vẽ Tàn Ảnh Lướt Né / Tàn Ảnh Hoàng Kim từ sprite gốc
     for (const a of this.afterimages) {
       ctx.save();
@@ -1319,12 +1515,18 @@ window.Player = class Player {
     ctx.save();
     ctx.translate(Math.round(this.x), Math.round(this.y));
 
-    // 2. Bóng chân + Hào Quang Dưới Chân 5 Cảnh Giới + Bộ 6 Món
+    // 2. Bóng chân động co giãn theo độ cao bước/lơ lửng + Hào Quang Dưới Chân 5 Cảnh Giới
+    const liftFactor = Math.max(0, Math.min(1, -this.animBobY / 10));
+    const shadowScale = 1 - liftFactor * 0.28;
+    ctx.save();
+    ctx.fillStyle = `rgba(20, 14, 10, ${(0.34 - liftFactor * 0.12).toFixed(2)})`;
+    ctx.beginPath();
+    ctx.ellipse(0, 2, 16 * shadowScale, 5.2 * shadowScale, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
     if (cv) {
       cv.drawUnderAura(ctx, this.realmIndex, this.idleCycle, auraColor, isMeditatingNow ? "MEDITATING" : this.state, false, effApp);
-    } else {
-      ctx.fillStyle = "rgba(20, 14, 10, 0.36)";
-      ctx.fillRect(-18, -2, 36, 8);
     }
 
     // Vòng Nhân Trận Hợp Nhất khi đứng trong kết giới Trận Pháp (F18)
