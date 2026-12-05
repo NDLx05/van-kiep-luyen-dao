@@ -1451,8 +1451,16 @@ window.Player = class Player {
     const auraColor = res ? res.color : (mainBiome ? mainBiome.accentColor : null);
     const effApp = this.getEffectiveAppearance();
     const cv = window.CharVisuals;
-    const dashImg = window.Assets.get("player_dash_side");
-    const upImg = window.Assets.get(tier === "elder" ? "stage_elder_anim" : (tier === "middle" ? "stage_middle_anim" : "player_walk_up"));
+    const pose = cv ? cv.resolvePose(this, isMeditatingNow) : null;
+    const charSheet = (cv && pose)
+      ? cv.getCharacterSheet({
+          gender: this.gender,
+          ageTier: tier,
+          realmIndex: this.realmIndex,
+          corrupted: false,
+          appearance: effApp
+        }, pose.row)
+      : null;
 
     // 0. Dấu chân & vòng khí Ngự Phong trên mặt đất theo 5 vùng địa hình
     for (const fp of this.footprints) {
@@ -1493,19 +1501,19 @@ window.Player = class Player {
       ctx.restore();
     }
 
-    // 1. Vẽ Tàn Ảnh Lướt Né / Tàn Ảnh Hoàng Kim từ sprite gốc
+    // 1. Vẽ Tàn Ảnh Lướt Né / Tàn Ảnh Hoàng Kim từ Model CharVisuals 8-frame
     for (const a of this.afterimages) {
       ctx.save();
       ctx.globalAlpha = a.alpha * 0.72;
       ctx.translate(Math.round(a.x), Math.round(a.y));
-      const aImg = a.dir === "UP" ? (upImg || dashImg) : dashImg;
-      if (aImg) {
+      if (charSheet && cv) {
+        const aRow = a.dir === "UP" ? cv.ROWS.DASH_UP : (a.dir === "DOWN" ? cv.ROWS.DASH_DOWN : cv.ROWS.DASH_SIDE);
+        if (cv.ensureRowBaked) cv.ensureRowBaked(charSheet, aRow);
         if (a.dir === "LEFT") ctx.scale(-1, 1);
-        const aFrame = a.dir === "UP" ? 1 : 2;
         window.SpriteFX.drawTinted(
-          ctx, aImg,
-          aFrame * 96, 0, 96, 96,
-          -sz / 2, -sz + 6, sz, sz,
+          ctx, charSheet,
+          3 * cv.CELL, aRow * cv.CELL, cv.CELL, cv.CELL,
+          -sz / 2, -sz + 11, sz, sz,
           a.gold ? "#ffd647" : (auraColor || "#45f0df"), a.gold ? 0.65 : 0.30
         );
       }
@@ -1575,39 +1583,38 @@ window.Player = class Player {
       this.drawBladeAt(ctx, ox, oy, this.spiritOrbitAngle + Math.PI * 0.5, 30, 2, this.thuLiemMode ? "#7ef9ec" : "#ffd647");
     }
 
-    // 5. Vẽ Nhân Vật bằng bộ Sprite PNG gốc 96×96 với nội suy chuyển động mượt (60fps)
-    const { stripKey, stripFrame, stripFlip } = this.resolveOriginalSprite(isMeditatingNow);
-    const stripImg = stripKey ? window.Assets.get(stripKey) : null;
-    const chibiImg = window.Assets.get(this.getChibiKey());
-
-    if (stripImg) {
+    // 5. Vẽ Nhân Vật bằng Model CharVisuals 96×96 (3 độ tuổi Trẻ→Già, 8 frame mượt + nội suy 60fps)
+    if (charSheet && cv && pose) {
       ctx.save();
       if (this.invulnTimer > 0 && this.hurtFlashTimer <= 0 && Math.floor(this.invulnTimer / 65) % 2 === 0) {
         ctx.globalAlpha = 0.62;
       }
       ctx.translate(this.animOffsetX, this.animOffsetY + this.animBobY);
       if (Math.abs(this.animTilt) > 0.001) ctx.rotate(this.animTilt);
-      ctx.scale((stripFlip ? -1 : 1) * this.animScaleX, this.animScaleY);
+      ctx.scale((pose.flip ? -1 : 1) * this.animScaleX, this.animScaleY);
 
-      const drawY = -sz + 6;
+      const drawY = -sz + 11;
       const flashAlpha = this.hurtFlashTimer > 0 ? 0.85 : 0;
       ctx.imageSmoothingEnabled = false;
       window.SpriteFX.drawTinted(
-        ctx, stripImg,
-        stripFrame * 96, 0, 96, 96,
+        ctx, charSheet,
+        pose.frame * cv.CELL, pose.row * cv.CELL, cv.CELL, cv.CELL,
         -sz / 2, drawY, sz, sz,
         "#ffffff", flashAlpha
       );
       ctx.restore();
-    } else if (chibiImg) {
-      ctx.save();
-      const f = this.facingDir === "DOWN" ? 0 : (this.facingDir === "UP" ? 3 : 2);
-      ctx.translate(this.animOffsetX, this.animOffsetY + this.animBobY);
-      if (Math.abs(this.animTilt) > 0.001) ctx.rotate(this.animTilt);
-      ctx.scale((this.facingDir === "LEFT" ? -1 : 1) * this.animScaleX, this.animScaleY);
-      ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(chibiImg, f * 48, 0, 48, 48, -40, -76, 80, 80);
-      ctx.restore();
+    } else {
+      const { stripKey, stripFrame, stripFlip } = this.resolveOriginalSprite(isMeditatingNow);
+      const stripImg = stripKey ? window.Assets.get(stripKey) : null;
+      if (stripImg) {
+        ctx.save();
+        ctx.translate(this.animOffsetX, this.animOffsetY + this.animBobY);
+        if (Math.abs(this.animTilt) > 0.001) ctx.rotate(this.animTilt);
+        ctx.scale((stripFlip ? -1 : 1) * this.animScaleX, this.animScaleY);
+        ctx.imageSmoothingEnabled = false;
+        window.SpriteFX.drawTinted(ctx, stripImg, stripFrame * 96, 0, 96, 96, -sz / 2, -sz + 6, sz, sz, "#ffffff", this.hurtFlashTimer > 0 ? 0.85 : 0);
+        ctx.restore();
+      }
     }
 
     // 7. Vẽ Bản Mệnh Kiếm xoay theo tay + Vệt Kiếm Khí (Đâm [K] hỗ trợ xoay 8 hướng / góc con trỏ mượt mà!)

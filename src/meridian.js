@@ -267,14 +267,31 @@ window.MeridianGame = class MeridianGame {
 
     // 1. NỬA TRÊN: Đồ Hình Kinh Mạch Tọa Thiền 2D (Nhâm - Đốc Nhị Mạch 5 Đại Huyệt)
     const cv = window.CharVisuals;
-    const medImg = window.Assets.get("player_meditate");
-    if (medImg) {
+    if (cv && this.player) {
+      const f = Math.floor(this.animTime * 4) % cv.COLS;
+      const effApp = this.player.getEffectiveAppearance ? this.player.getEffectiveAppearance() : (this.player.appearance || null);
+      const sheet = cv.getCharacterSheet({
+        gender: this.player.gender || "male",
+        ageTier: this.player.getAgeTier ? this.player.getAgeTier() : "young",
+        realmIndex: this.player.realmIndex || 0,
+        corrupted: false,
+        appearance: effApp
+      }, cv.ROWS.MEDITATE);
       ctx.save();
-      ctx.globalAlpha = 0.42;
+      ctx.globalAlpha = 0.44;
       ctx.imageSmoothingEnabled = false;
-      const f = Math.floor(this.animTime * 5) % 4;
-      ctx.drawImage(medImg, f * 96, 0, 96, 96, 220 - 52, 16, 104, 104);
+      ctx.drawImage(sheet, f * cv.CELL, cv.ROWS.MEDITATE * cv.CELL, cv.CELL, cv.CELL, 220 - 52, 16, 104, 104);
       ctx.restore();
+    } else {
+      const medImg = window.Assets.get("player_meditate");
+      if (medImg) {
+        ctx.save();
+        ctx.globalAlpha = 0.42;
+        ctx.imageSmoothingEnabled = false;
+        const f = Math.floor(this.animTime * 5) % 4;
+        ctx.drawImage(medImg, f * 96, 0, 96, 96, 220 - 52, 16, 104, 104);
+        ctx.restore();
+      }
     }
 
     // Đường nối Nhâm - Đốc Nhị Mạch

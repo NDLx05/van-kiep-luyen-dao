@@ -1025,6 +1025,7 @@ window.GearHubUI = (() => {
   let chestFilter = "all";      // all | helm | armor | gloves | cloak | boots | accessory | high
   let wardrobeDir = "down";     // down | left | up | right
   let wardrobePose = "idle";    // idle | attack
+  let wardrobeAgeOverride = "auto"; // auto | young | middle | elder
   let selectedSource = "bag";   // equipped | bag | chest
   let selectedId = null;        // slot name (if equipped) or item.uid
   let editingDaoName = false;
@@ -1249,6 +1250,13 @@ window.GearHubUI = (() => {
         if (window.Audio8Bit) window.Audio8Bit.play("ui_click");
         renderAll(true);
         return;
+      case "wardrobe-age": {
+        const order = ["auto", "young", "middle", "elder"];
+        wardrobeAgeOverride = order[(order.indexOf(wardrobeAgeOverride) + 1) % order.length];
+        if (window.Audio8Bit) window.Audio8Bit.play("ui_click");
+        renderAll(true);
+        return;
+      }
       default:
         break;
     }
@@ -1915,10 +1923,10 @@ window.GearHubUI = (() => {
     }
   }
 
-  function drawPaperDollCanvas(canvasId, player, dir = "down", poseMode = "idle") {
+  function drawPaperDollCanvas(canvasId, player, dir = "down", poseMode = "idle", ageOverride = "auto") {
     const cnv = document.getElementById(canvasId);
     const cv = window.CharVisuals;
-    if (!cnv || !player) return;
+    if (!cnv || !cv || !player) return;
     const g = cnv.getContext("2d");
     g.clearRect(0, 0, cnv.width, cnv.height);
     g.imageSmoothingEnabled = false;
@@ -1929,59 +1937,41 @@ window.GearHubUI = (() => {
     const mainB = player.weaponSlots.length ? window.GAME_CONFIG.biomes.find(b => b.id === player.weaponSlots[0]) : null;
     const auraCol = res ? res.color : (mainB ? mainB.accentColor : "#26c9ba");
     const effApp = player.getEffectiveAppearance ? player.getEffectiveAppearance() : player.appearance;
-    const tier = player.getAgeTier ? player.getAgeTier() : "young";
+    const previewTier = (ageOverride && ageOverride !== "auto") ? ageOverride : player.getAgeTier();
+
+    let row = cv.ROWS.IDLE_DOWN;
+    if (poseMode === "attack") {
+      row = dir === "up" ? cv.ROWS.SLASH1_UP : (dir === "left" || dir === "right" ? cv.ROWS.SLASH1_SIDE : cv.ROWS.SLASH1_DOWN);
+    } else {
+      row = dir === "up" ? cv.ROWS.IDLE_UP : (dir === "left" || dir === "right" ? cv.ROWS.IDLE_SIDE : cv.ROWS.IDLE_DOWN);
+    }
 
     g.save();
     g.translate(cx, cy);
-    if (cv) {
-      cv.drawUnderAura(g, player.realmIndex, animTimer, auraCol, "IDLE", false, effApp);
-      cv.drawBackAura(g, player.realmIndex, animTimer, auraCol, false, effApp);
-    }
+    cv.drawUnderAura(g, player.realmIndex, animTimer, auraCol, "IDLE", false, effApp);
+    cv.drawBackAura(g, player.realmIndex, animTimer, auraCol, false, effApp);
 
-    let stripKey = "player_walk_down";
-    let frame = 0;
-    let flip = (dir === "left");
-    if (poseMode === "attack") {
-      const atkFrame = Math.floor(animTimer * 6) % 4;
-      if (dir === "up") {
-        stripKey = tier === "elder" ? "stage_elder_anim" : (tier === "middle" ? "stage_middle_anim" : "player_walk_up");
-        frame = (tier === "young") ? atkFrame : 1;
-        flip = false;
-      } else if (dir === "down") {
-        stripKey = "player_slash_down";
-        frame = atkFrame;
-        flip = false;
-      } else {
-        stripKey = "player_slash_side";
-        frame = atkFrame;
-      }
-    } else if (tier === "middle" || tier === "elder") {
-      stripKey = tier === "elder" ? "stage_elder_anim" : "stage_middle_anim";
-      frame = dir === "up" ? 1 : (dir === "down" ? 0 : 2);
-      flip = (dir === "left");
-    } else {
-      if (dir === "up") { stripKey = "player_walk_up"; flip = false; }
-      else if (dir === "down") { stripKey = "player_walk_down"; flip = false; }
-      else { stripKey = "player_walk_side"; }
-      frame = 0;
-    }
+    const sheet = cv.getCharacterSheet({
+      gender: player.gender,
+      ageTier: previewTier,
+      realmIndex: player.realmIndex,
+      corrupted: false,
+      appearance: effApp
+    }, row);
+    if (cv.ensureRowBaked) cv.ensureRowBaked(sheet, row);
 
-    const stripImg = window.Assets?.get(stripKey);
-    if (stripImg) {
-      g.save();
-      const wave = Math.sin(animTimer * (poseMode === "attack" ? 6.0 : 2.6));
-      const sx = poseMode === "attack" ? (1 + wave * 0.045) : (1 - wave * 0.015);
-      const sy = poseMode === "attack" ? (1 - wave * 0.04) : (1 + wave * 0.024);
-      const tilt = poseMode === "attack" ? wave * 0.06 * (flip ? -1 : 1) : 0;
-      if (Math.abs(tilt) > 0.001) g.rotate(tilt);
-      g.scale((flip ? -1 : 1) * sx, sy);
-      g.drawImage(stripImg, frame * 96, 0, 96, 96, -48, -90, 96, 96);
-      g.restore();
-    }
+    const frame = poseMode === "attack"
+      ? (Math.floor(animTimer * 7.5) % 8)
+      : (Math.floor(animTimer * 3.2) % 6);
+
+    g.save();
+    if (dir === "left") g.scale(-1, 1);
+    g.drawImage(sheet, frame * cv.CELL, row * cv.CELL, cv.CELL, cv.CELL, -48, -85, 96, 96);
+    g.restore();
 
     if (poseMode === "attack") {
       const ang = dir === "up" ? -Math.PI * 0.5 : (dir === "left" ? Math.PI : (dir === "right" ? 0 : Math.PI * 0.5));
-      const swing = Math.sin(((Math.floor(animTimer * 7.5) % 8) / 8) * Math.PI) * 0.9 - 0.35;
+      const swing = Math.sin((frame / 8) * Math.PI) * 0.9 - 0.35;
       player.drawBladeAt(g, Math.cos(ang) * 20, -34 + Math.sin(ang) * 14, ang + swing, 36, 1, auraCol);
     }
     g.restore();
@@ -2008,13 +1998,13 @@ window.GearHubUI = (() => {
 
     if (activeTab === "char") {
       renderTabChar(st);
-      drawPaperDollCanvas("paperDollCanvas", st.player, "down", "idle");
+      drawPaperDollCanvas("paperDollCanvas", st.player, "down", "idle", "auto");
     } else if (activeTab === "bag") {
       renderTabBag(st);
     } else if (activeTab === "chest") {
       renderTabChest(st);
     } else if (activeTab === "wardrobe") {
-      drawPaperDollCanvas("wardrobeDollCanvas", st.player, wardrobeDir, wardrobePose);
+      drawPaperDollCanvas("wardrobeDollCanvas", st.player, wardrobeDir, wardrobePose, wardrobeAgeOverride);
       document.querySelectorAll("[data-ghub-action='wardrobe-dir']").forEach(btn => {
         btn.classList.toggle("active", btn.dataset.dir === wardrobeDir);
       });
@@ -2022,6 +2012,12 @@ window.GearHubUI = (() => {
       if (poseBtn) {
         poseBtn.textContent = wardrobePose === "attack" ? "⚔ Thế: Xuất Kiếm" : "🧘 Thế: Đứng Tĩnh";
         poseBtn.classList.toggle("active", wardrobePose === "attack");
+      }
+      const ageBtn = document.getElementById("btn-wardrobe-age");
+      if (ageBtn) {
+        const ageLabels = { auto: "⏱ Tuổi: Thật", young: "🌱 Xem: Thanh Niên", middle: "🧔 Xem: Trung Niên", elder: "🧙 Xem: Lão Niên" };
+        ageBtn.textContent = ageLabels[wardrobeAgeOverride] || ageLabels.auto;
+        ageBtn.classList.toggle("active", wardrobeAgeOverride !== "auto");
       }
       const syncBtnW = document.getElementById("btn-wardrobe-visual-sync");
       if (syncBtnW) {
@@ -2037,6 +2033,7 @@ window.GearHubUI = (() => {
     init,
     switchTab,
     getActiveTab,
+    getPreviewAgeTier: () => (activeTab === "wardrobe" && wardrobeAgeOverride !== "auto" ? wardrobeAgeOverride : null),
     renderAll
   };
 })();

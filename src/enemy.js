@@ -741,7 +741,34 @@ window.Enemy = class Enemy {
     }
 
     const cv = (this.type === "tam_ma") ? window.CharVisuals : null;
-    const mirrorRealm = this.mirrorSpec?.realmIndex ?? (player ? player.realmIndex : 1);
+    const mirrorSpec = (this.type === "tam_ma")
+      ? {
+          gender: this.mirrorSpec?.gender || player?.gender || "male",
+          ageTier: this.mirrorSpec?.ageTier || (player ? player.getAgeTier() : "young"),
+          realmIndex: this.mirrorSpec?.realmIndex ?? (player ? player.realmIndex : 1),
+          appearance: this.mirrorSpec?.appearance || (player?.getEffectiveAppearance ? player.getEffectiveAppearance() : player?.appearance) || null,
+          corrupted: true
+        }
+      : null;
+    let mRow = cv ? cv.ROWS.IDLE_SIDE : 0;
+    let mFrame = Math.floor(this.animTime * 4) % 6;
+    if (cv && this.type === "tam_ma") {
+      if (this.state === "ATTACK_WINDUP") {
+        mRow = cv.ROWS.SLASH1_SIDE;
+        mFrame = 1;
+      } else if (this.state === "ATTACK_STRIKE") {
+        mRow = this.phase2 ? cv.ROWS.SLASH3_SIDE : cv.ROWS.SLASH1_SIDE;
+        mFrame = 3;
+      } else if (this.tammaDashTimer > 0) {
+        mRow = cv.ROWS.DASH_SIDE;
+        mFrame = 4;
+      } else if (this.isMoving) {
+        mRow = cv.ROWS.RUN_SIDE;
+        mFrame = Math.floor(this.animTime * 12) % cv.COLS;
+      }
+    }
+    const mirrorSheet = (cv && mirrorSpec) ? cv.getCharacterSheet(mirrorSpec, mRow) : null;
+    const mirrorRealm = mirrorSpec ? mirrorSpec.realmIndex : 1;
 
     const animKey = this.type === "tam_ma" ? "boss_tamma_anim" : `mon_${this.type}_anim`;
     const animImg = window.Assets.get(animKey);
@@ -752,7 +779,15 @@ window.Enemy = class Enemy {
       ctx.globalAlpha = a.alpha * 0.68;
       ctx.translate(Math.round(a.x), Math.round(a.y));
       if (a.facing < 0) ctx.scale(-1, 1);
-      if (animImg) {
+      if (mirrorSheet && cv) {
+        if (cv.ensureRowBaked) cv.ensureRowBaked(mirrorSheet, cv.ROWS.DASH_SIDE);
+        window.SpriteFX.drawTinted(
+          ctx, mirrorSheet,
+          3 * cv.CELL, cv.ROWS.DASH_SIDE * cv.CELL, cv.CELL, cv.CELL,
+          -48, -85, 96, 96,
+          "#ff1e42", 0.45
+        );
+      } else if (animImg) {
         window.SpriteFX.drawTinted(
           ctx, animImg,
           1 * 96, 0, 96, 96,
@@ -883,7 +918,18 @@ window.Enemy = class Enemy {
     const sz = Math.round(baseSz);
     const drawY = this.type === "tam_ma" ? (-sz + 11) : (-sz + 6);
 
-    if (animImg) {
+    if (mirrorSheet && cv) {
+      ctx.imageSmoothingEnabled = false;
+      window.SpriteFX.drawTinted(
+        ctx, mirrorSheet,
+        mFrame * cv.CELL, mRow * cv.CELL, cv.CELL, cv.CELL,
+        -sz / 2, drawY, sz, sz,
+        tintColor, tintAlpha
+      );
+      if (this.state === "ATTACK_STRIKE") {
+        cv.drawWeaponSwingVFX(ctx, "slash", "#ff1e42", "#9b1dff", this.phase2 ? 3 : 1, mirrorRealm, () => {});
+      }
+    } else if (animImg) {
       ctx.imageSmoothingEnabled = false;
       window.SpriteFX.drawTinted(
         ctx, animImg,

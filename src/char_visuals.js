@@ -520,6 +520,13 @@ window.CharVisuals = (() => {
       windLag = f <= 2 ? 4 : -8;
     }
 
+    // Dáng đạo cốt Lão Niên: hơi khom trầm ổn lúc đứng/đi bộ, thẳng uy nghiêm khi chiến đấu/ngự phong
+    if (ageTier === "elder" && (act === "IDLE" || act === "WALK")) {
+      chestY += 1;
+      headY += 2;
+      if (dir === "SIDE") leanX += 2;
+    }
+
     const torsoCx = rootX + Math.round(leanX * 0.65);
     headX = rootX + leanX;
 
@@ -678,24 +685,32 @@ window.CharVisuals = (() => {
     // =========================================================================
     // LỚP 3: THÂN ĐẠO BÀO / TIÊN Y ĐA LỚP, VẠT ÁO XẺ TÀ ĐỘNG & PHỤ KIỆN HÔNG
     // =========================================================================
-    const chestW = isFem ? 16 : 18;
-    const waistW = isFem ? 12 : 14;
+    const chestW = ageTier === "middle"
+      ? (isFem ? 17 : 20)
+      : (ageTier === "elder" ? (isFem ? 16 : 19) : (isFem ? 16 : 18));
+    const waistW = ageTier === "middle"
+      ? (isFem ? 12 : 15)
+      : (isFem ? 12 : 14);
     const cxL = torsoCx - Math.floor(chestW / 2);
 
     // 3A. Vạt Áo Dưới Hông (Xẻ tà bay trễ nhịp theo gió & bước chạy!)
     if (act !== "MEDITATE") {
-      const hemLen = realmIndex >= 2 ? 16 : 13;
+      const hemLen = realmIndex >= 2 ? 16 : (ageTier === "elder" ? 15 : 13);
       const tailShift = Math.round(windLag * 0.7);
       if (dir === "SIDE") {
-        // Vạt sau tung bay + vạt trước rủ theo chân tấn
-        pxLine(torsoCx - 3, hipY - 2, torsoCx - 6 + tailShift, hipY + hemLen, 8, pal.clothSh);
+        // Vạt sau tung bay + vạt trước rủ theo chân tấn (đổ bóng 3 tầng)
+        pxLine(torsoCx - 3, hipY - 2, torsoCx - 6 + tailShift, hipY + hemLen, 8, pal.clothDeep);
+        pxLine(torsoCx - 2, hipY - 2, torsoCx - 5 + tailShift, hipY + hemLen - 1, 6, pal.clothSh);
         pxLine(torsoCx + 1, hipY - 2, torsoCx + 3 + Math.round(tailShift * 0.3), hipY + hemLen - 1, 8, robeBase);
+        pxLine(torsoCx + 3, hipY, torsoCx + 4 + Math.round(tailShift * 0.2), hipY + hemLen - 3, 2, pal.clothHi);
         pxLine(torsoCx - 5 + tailShift, hipY + hemLen, torsoCx + 5 + Math.round(tailShift * 0.3), hipY + hemLen - 1, 2, pal.trim);
       } else {
-        // Tà trái + Tà phải + Yếm trung tâm thêu viền
+        // Tà trái + Tà phải + Yếm trung tâm thêu viền + nếp gấp sâu dưới đai
         px(torsoCx - Math.floor(waistW / 2) - 3, hipY - 1, waistW + 6, hemLen, pal.clothSh);
         px(torsoCx - Math.floor(waistW / 2) - 2, hipY - 1, 6, hemLen - 1, robeBase);
         px(torsoCx + Math.floor(waistW / 2) - 4, hipY - 1, 6, hemLen - 1, robeBase);
+        px(torsoCx - Math.floor(waistW / 2) - 2, hipY, waistW + 4, 2, pal.clothDeep);
+        px(torsoCx + Math.floor(waistW / 2) - 1, hipY + 2, 2, hemLen - 4, pal.clothHi);
         px(torsoCx - Math.floor(waistW / 2) - 2, hipY + hemLen - 2, waistW + 4, 2, pal.trim);
         if (dir === "DOWN") {
           // Vạt yếm giữa rủ thẳng từ đai lưng
@@ -706,24 +721,32 @@ window.CharVisuals = (() => {
       }
     }
 
-    // 3B. Thân Áo Trên (Đổ bóng khối ngực, eo thon, cổ áo giao lĩnh chữ Y & giáp vai)
+    // 3B. Thân Áo Trên (Đổ bóng khối ngực 3 tầng, eo thon, cổ áo giao lĩnh chữ Y, khăn Trung/Lão Niên & giáp vai)
     if (dir === "SIDE") {
-      px(torsoCx - 6, chestY, 12, hipY - chestY, pal.clothSh);
-      px(torsoCx - 4, chestY, 10, hipY - chestY - 1, robeBase);
+      px(torsoCx - 6, chestY, 12, hipY - chestY, pal.clothDeep);
+      px(torsoCx - 5, chestY, 11, hipY - chestY - 1, pal.clothSh);
+      px(torsoCx - 3, chestY, 9, hipY - chestY - 2, robeBase);
       px(torsoCx + 2, chestY + 1, 3, 8, pal.inner); // Nếp cổ áo giao lĩnh nhìn nghiêng
       px(torsoCx + 1, chestY + 2, 2, 8, pal.trim);
+      if (ageTier === "middle" || ageTier === "elder") {
+        // Khăn choàng cổ trầm ổn (Trung Niên) / Khăn đạo bào cổ điển (Lão Niên)
+        px(torsoCx - 6, chestY - 1, 13, 4, ageTier === "elder" ? pal.clothDeep : pal.clothSh);
+        px(torsoCx - 4, chestY, 10, 2, ageTier === "elder" ? pal.trim : pal.clothHi);
+      }
       if (realmIndex >= 2) {
         // Giáp vai Huyền Kim / Tiên Giáp
         px(torsoCx - 4, chestY - 1, 8, 4, pal.trim);
         px(torsoCx - 2, chestY, 4, 2, pal.trimHi);
       }
     } else {
-      // Thân chữ V từ vai xuống eo
+      // Thân chữ V từ vai xuống eo với đổ bóng 3 tầng sắc nét
       px(cxL, chestY, chestW, 10, robeBase);
       px(torsoCx - Math.floor(waistW / 2) - 1, chestY + 9, waistW + 2, hipY - chestY - 8, robeBase);
-      // Bóng nếp vải hai bên sườn
-      px(cxL, chestY + 2, 3, 12, pal.clothSh);
-      px(cxL + chestW - 3, chestY + 2, 3, 12, pal.clothHi);
+      // Bóng nếp vải sâu hai bên sườn & dưới ngực
+      px(cxL, chestY + 1, 2, 11, pal.clothDeep);
+      px(cxL + 2, chestY + 2, 2, 11, pal.clothSh);
+      px(cxL + chestW - 3, chestY + 2, 3, 11, pal.clothHi);
+      px(torsoCx - Math.floor(waistW / 2), hipY - 5, waistW, 2, pal.clothDeep);
 
       if (dir === "DOWN") {
         // Cổ áo giao lĩnh chữ Y truyền thống 2 lớp cực rõ nét
@@ -731,6 +754,15 @@ window.CharVisuals = (() => {
         pxLine(torsoCx - 6, chestY, torsoCx + 1, chestY + 10, 3, pal.inner);
         pxLine(torsoCx + 5, chestY, torsoCx, chestY + 8, 2, pal.innerSh);
         pxLine(torsoCx - 7, chestY + 1, torsoCx, chestY + 11, 2, pal.trim);
+        if (ageTier === "middle" || ageTier === "elder") {
+          // Khăn quàng vai/cổ tạo cảm giác chững chạc (Trung Niên) & thâm trầm (Lão Niên)
+          px(cxL + 1, chestY - 1, chestW - 2, 3, ageTier === "elder" ? pal.clothDeep : pal.clothSh);
+          px(cxL + 3, chestY, chestW - 6, 2, ageTier === "elder" ? pal.clothSh : pal.clothHi);
+          if (ageTier === "elder") {
+            px(cxL + 2, chestY + 2, 3, 5, pal.clothSh);
+            px(cxL + chestW - 5, chestY + 2, 3, 5, pal.clothSh);
+          }
+        }
       } else {
         // Hoa văn lưng áo Đạo Bào
         if (realmIndex >= 1) {
@@ -1208,6 +1240,27 @@ window.CharVisuals = (() => {
         px(headX + 6, hy + 13, 2, 1, blushSoft);
       }
 
+      if (ageTier === "elder" && !corrupted) {
+        // Lông mày bạc dài uy nghiêm + nếp nhăn trán tinh tế + linh quang xanh ngọc quanh mắt Lão Niên
+        px(headX - 9, hy + 8, 5, 1, af.hairHi);
+        px(headX + 4, hy + 8, 5, 1, af.hairHi);
+        px(headX - 3, hy + 6, 6, 1, blendHex(af.skinSh, "#4a3325", 0.25));
+        px(headX - 7, hy + 11, 4, 2, "#5ef7ea");
+        px(headX - 6, hy + 11, 2, 1, "#ffffff");
+        px(headX + 3, hy + 11, 4, 2, "#5ef7ea");
+        px(headX + 4, hy + 11, 2, 1, "#ffffff");
+        // Lọn tóc bạc dài xõa hai bên má
+        const eSway = Math.round(windLag * 0.35);
+        px(headX - 11, hy + 8, 2, 10, af.hair);
+        px(headX - 11 + eSway, hy + 18, 2, 7, af.hairSh);
+        px(headX + 9, hy + 8, 2, 10, af.hair);
+        px(headX + 9 + eSway, hy + 18, 2, 7, af.hairSh);
+      } else if (ageTier === "middle" && !corrupted) {
+        // Tóc mai pha sương rõ hai bên thái dương + nét chín chắn
+        px(headX - 10, hy + 7, 2, 4, af.temple);
+        px(headX + 8, hy + 7, 2, 4, af.temple);
+      }
+
       if (isFem) {
         if (corrupted) {
           px(headX - 1, hy + 15, 2, 1, "#b5193a");
@@ -1225,16 +1278,23 @@ window.CharVisuals = (() => {
         }
       } else {
         if (ageTier === "middle") {
-          // Râu Môi Trên Trung Niên chữ nhất nằm ngay trên đường miệng, cằm tròn sạch 100%!
-          px(headX - 4, hy + 14, 3, 1, af.hair);
-          px(headX - 1, hy + 14, 2, 1, af.hairSh);
-          px(headX + 1, hy + 14, 3, 1, af.hair);
-          px(headX - 1, hy + 16, 2, 1, mouthLine);
+          // Bộ râu quai nón & râu cằm Trung Niên sắc nét, gọn gàng uy nghiêm
+          px(headX - 7, hy + 13, 2, 4, af.hairSh);
+          px(headX + 5, hy + 13, 2, 4, af.hairSh);
+          px(headX - 6, hy + 15, 12, 2, af.hair);
+          px(headX - 5, hy + 17, 10, 2, af.hairSh);
+          px(headX - 3, hy + 18, 6, 2, af.hair);
+          px(headX - 2, hy + 15, 4, 1, mouthLine); // Đường miệng gọn giữa râu
+          px(headX - 2, hy + 17, 4, 1, af.hairHi);
         } else if (ageTier === "elder") {
-          const bSway = Math.round(windLag * 0.3);
-          px(headX - 5, hy + 15, 10, 2, af.hair);
-          pxLine(headX - 2, hy + 17, headX - 2 + bSway, hy + 27, 6, af.hair);
-          pxLine(headX, hy + 18, headX + bSway, hy + 28, 3, af.hairHi);
+          // Chòm râu tiên trắng dài 3 tầng bóng bay mượt theo gió
+          const bSway = Math.round(windLag * 0.45);
+          px(headX - 7, hy + 14, 14, 3, af.hairSh);
+          px(headX - 6, hy + 14, 12, 2, af.hair);
+          pxLine(headX - 3, hy + 16, headX - 3 + Math.round(bSway * 0.6), hy + 28, 7, af.hairSh);
+          pxLine(headX - 2, hy + 16, headX - 2 + bSway, hy + 30, 6, af.hair);
+          pxLine(headX, hy + 17, headX + bSway, hy + 32, 3, af.hairHi);
+          pxLine(headX + 2, hy + 16, headX + 2 + Math.round(bSway * 0.7), hy + 27, 4, af.hair);
         } else {
           if (fp.mouth === "smirk") {
             px(headX - 1, hy + 15, 2, 1, mouthLine); px(headX + 1, hy + 14, 1, 1, mouthLine);
@@ -1262,24 +1322,28 @@ window.CharVisuals = (() => {
       px(hx + 11, hy + 3, 6, 2, af.hair);
       px(hx + 13, hy + 5, 4, 2, af.hair);
       const sLock = Math.round(windLag * 0.25);
-      if (cfg.hairStyle === "twin_grace" || cfg.hairStyle === "long_flow") {
+      if (cfg.hairStyle === "twin_grace" || cfg.hairStyle === "long_flow" || ageTier === "elder") {
         px(hx + 9, hy + 7, 2, 7, af.hair);
-        px(hx + 9 + sLock, hy + 14, 2, 5, af.hair);
-        px(hx + 9 + sLock, hy + 19, 1, 4, af.hairSh);
+        px(hx + 9 + sLock, hy + 14, 2, 6, af.hair);
+        px(hx + 9 + sLock, hy + 20, 1, 5, af.hairSh);
       } else if (cfg.hairStyle === "high_tail") {
         px(hx + 9, hy + 7, 2, 6, af.hair);
         px(hx + 10, hy + 13, 1, 3, af.hairSh);
       } else {
         px(hx + 9, hy + 7, 2, 4, af.hair);
       }
-      if (ageTier === "middle") px(hx + 6, hy + 7, 2, 3, af.temple);
+      if (ageTier === "middle") px(hx + 6, hy + 7, 2, 4, af.temple);
 
       const isClosed = act === "MEDITATE" || (act === "IDLE" && f >= 6 && !corrupted);
-      const irisDark = corrupted ? "#8a0b24" : (ageTier === "elder" ? "#165257" : fp.irisDark);
-      const irisGlow = corrupted ? "#ff2952" : (ageTier === "elder" ? "#5ef2e8" : fp.irisGlow);
-      px(hx + 13, hy + 8, 4, 1, af.brow);
+      const irisDark = corrupted ? "#8a0b24" : (ageTier === "elder" ? "#16686e" : fp.irisDark);
+      const irisGlow = corrupted ? "#ff2952" : (ageTier === "elder" ? "#5ef7ea" : fp.irisGlow);
+      px(hx + 12, hy + 8, ageTier === "elder" ? 6 : 4, 1, ageTier === "elder" ? af.hairHi : af.brow);
       if (isClosed || (fp.eye === "smile" && !corrupted)) {
         px(hx + 13, hy + 11, 3, 1, "#261b18");
+      } else if (ageTier === "elder" && !corrupted) {
+        px(hx + 13, hy + 10, 4, 1, "#1e3a3d");
+        px(hx + 13, hy + 11, 4, 2, "#5ef7ea");
+        px(hx + 15, hy + 11, 2, 1, "#ffffff");
       } else {
         px(hx + 13, hy + 10, 4, 1, "#261b18");
         px(hx + 13, hy + 11, 1, 2, "#fff9f2");
@@ -1289,9 +1353,15 @@ window.CharVisuals = (() => {
       }
 
       if (!isFem && ageTier === "middle") {
-        px(hx + 14, hy + 14, 3, 1, af.hair);
+        px(hx + 11, hy + 14, 6, 3, af.hair);
+        px(hx + 12, hy + 17, 5, 2, af.hairSh);
+        px(hx + 14, hy + 15, 2, 1, af.hairHi);
       } else if (!isFem && ageTier === "elder") {
-        pxLine(hx + 15, hy + 16, hx + 16 + Math.round(windLag * 0.3), hy + 27, 5, af.hair);
+        const sbSway = Math.round(windLag * 0.4);
+        px(hx + 12, hy + 14, 6, 3, af.hair);
+        pxLine(hx + 14, hy + 16, hx + 15 + sbSway, hy + 30, 6, af.hairSh);
+        pxLine(hx + 15, hy + 16, hx + 16 + sbSway, hy + 31, 4, af.hair);
+        pxLine(hx + 16, hy + 17, hx + 17 + sbSway, hy + 29, 2, af.hairHi);
       }
     }
 
